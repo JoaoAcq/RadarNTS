@@ -1,0 +1,103 @@
+namespace NtRadar.Application.Features.Collection;
+
+// Detector de NT/versão nova (T-204): lógica pura, sem I/O
+//
+// Chave de identidade de uma versão = (CategoryCode, Number, Version):
+// - CategoryCode e Number comparados sem diferenciar maiúsculas ("NTC 2025.001" é distinto de "2025.001");
+// - Version comparada de forma ordinal; Version nula é um valor válido (igual apenas a outra nula).
+//
+// Fluxo previsto para a T-205 (o hash só existe depois do download):
+// 1. Carregar do banco as versões conhecidas (KnownNoteVersion) das categorias coletadas.
+// 2. Chamar Classify(publicações, conhecidas): duplicatas do lote são descartadas (fica a primeira) e
+//    cada publicação recebe NewNote, NewVersion ou KnownVersion.
+// 3. Baixar o PDF de todas as classificações devolvidas (as KnownVersion também, para checar revisão)
+//    e chamar Resolve(classificação, pdf.Sha256).
+// 4. Agir conforme o VersionChange, processando na ordem devolvida:
+//    NewNote -> criar NT + versão; NewVersion -> criar versão na NT existente (ou criada no passo anterior);
+//    Revised -> atualizar o hash da versão existente e marcar para reanálise; Unchanged -> ignorar.
+// Assim a mesma versão nunca é registrada duas vezes.
+public static class VersionChangeDetector
+{
+    // 1ª etapa: classifica cada publicação pela chave, sem hash, preservando a ordem coletada
+    // Uma segunda versão de uma NT nova no mesmo lote sai como NewVersion (a NT é criada pela primeira)
+    public static IReadOnlyList<PublicationClassification> Classify(
+        IEnumerable<CollectedPublication> collected,
+        IEnumerable<KnownNoteVersion> known)
+    {
+        ArgumentNullException.ThrowIfNull(collected);
+        ArgumentNullException.ThrowIfNull(known);
+
+        Dictionary<VersionKey, KnownNoteVersion> knownVersions = new();
+        HashSet<NoteKey> knownNotes = new();
+        foreach (KnownNoteVersion version in known)
+        {
+            knownVersions.TryAdd(VersionKey.From(version.CategoryCode, version.Number, version.Version), version);
+            knownNotes.Add(NoteKey.From(version.CategoryCode, version.Number));
+        }
+
+        HashSet<VersionKey> seenInBatch = new();
+        List<PublicationClassification> result = new();
+        foreach (CollectedPublication publication in collected)
+        {
+            VersionKey versionKey = VersionKey.From(publication.CategoryCode, publication.Number, publication.Version);
+            if (!seenInBatch.Add(versionKey))
+            {
+                // Mesma versão repetida no lote: descartada para não ser registrada duas vezes
+                continue;
+            }
+
+            if (knownVersions.TryGetValue(versionKey, out KnownNoteVersion? knownVersion))
+            {
+                result.Add(new PublicationClassification(publication, PublicationKeyStatus.KnownVersion, knownVersion));
+            }
+            else if (knownNotes.Add(NoteKey.From(publication.CategoryCode, publication.Number)))
+            {
+                // Add devolve true quando o número ainda não existia: a NT é nova (e passa a ser conhecida no lote)
+                result.Add(new PublicationClassification(publication, PublicationKeyStatus.NewNote, null));
+            }
+            else
+            {
+                result.Add(new PublicationClassification(publication, PublicationKeyStatus.NewVersion, null));
+            }
+        }
+
+        return result;
+    }
+
+    // 2ª etapa: decide a mudança a partir do hash do PDF baixado
+    // Versão conhecida sem hash gravado é tratada como revisão, para gravar o hash e reanalisar
+    public static VersionChange Resolve(PublicationClassification classification, string downloadedSha256)
+    {
+        ArgumentNullException.ThrowIfNull(classification);
+        ArgumentException.ThrowIfNullOrWhiteSpace(downloadedSha256);
+
+        return classification.Status switch
+        {
+            PublicationKeyStatus.NewNote => VersionChange.NewNote,
+            PublicationKeyStatus.NewVersion => VersionChange.NewVersion,
+            PublicationKeyStatus.KnownVersion => string.Equals(
+                classification.Known?.Sha256, downloadedSha256, StringComparison.OrdinalIgnoreCase)
+                ? VersionChange.Unchanged
+                : VersionChange.Revised,
+            _ => throw new ArgumentOutOfRangeException(nameof(classification), classification.Status, "Status desconhecido."),
+        };
+    }
+
+    // Chave da NT: categoria e número normalizados para maiúsculas (comparação sem diferenciar caixa)
+    private readonly record struct NoteKey(string CategoryCode, string Number)
+    {
+        public static NoteKey From(string categoryCode, string number)
+        {
+            return new NoteKey(categoryCode.ToUpperInvariant(), number.ToUpperInvariant());
+        }
+    }
+
+    // Chave da versão: NoteKey + versão ordinal (nula é um valor válido)
+    private readonly record struct VersionKey(NoteKey Note, string? Version)
+    {
+        public static VersionKey From(string categoryCode, string number, string? version)
+        {
+            return new VersionKey(NoteKey.From(categoryCode, number), version);
+        }
+    }
+}
