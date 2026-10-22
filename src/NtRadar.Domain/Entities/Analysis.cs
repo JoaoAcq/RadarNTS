@@ -3,8 +3,9 @@ using NtRadar.Domain.Enums;
 
 namespace NtRadar.Domain.Entities;
 
-// Análise por IA de uma versão; Content é o objeto JSON do conteúdo já validado pela Application (T-303: só com os
-// marcos cujo trecho foi achado no PDF), não a resposta bruta do provedor; mapeado como JSONB na T-103.
+// Análise por IA de uma versão; Content é o objeto JSON do conteúdo já validado pela Application, não a resposta bruta
+// do provedor; mapeado como JSONB na T-103. T-303: os marcos cujo trecho foi achado no PDF ficam em "milestones" e os
+// demais em "unverifiedMilestones" (não verificados, guardados para revisão humana, nunca descartados).
 // Uma versão pode ter várias análises (reanálises); a mais recente (GeneratedAt) é a vigente
 public sealed class Analysis : Entity
 {
@@ -44,5 +45,12 @@ public sealed class Analysis : Entity
             Guard.JsonObject(content, "Conteúdo da análise"),
             Guard.Defined(impact, "Impacto"),
             Guard.NotDefault(generatedAt, "Data de geração").ToUniversalTime());
+    }
+
+    // Revisão humana do conteúdo (T-304: marco não verificado marcado como promovido); o formato é da Application,
+    // aqui só se garante que continua um objeto JSON. Modelo, impacto e data de geração não mudam
+    public void ReviseContent(string content)
+    {
+        Content = Guard.JsonObject(content, "Conteúdo da análise");
     }
 }

@@ -17,6 +17,9 @@ namespace NtRadar.Worker.Collection;
 // escopo próprio (escolha mais simples que um segundo laço: as versões novas são analisadas assim que coletadas e há
 // um único lugar para ligar/desligar nos testes). A falha da coleta não impede a análise, e vice-versa. Depois de um
 // limite do provedor (RateLimited) a análise fica parada até passar o RetryAfter informado.
+// T-304: com a análise desligada ou parada pelo limite do provedor, cada execução ainda recupera as análises presas em
+// InProgress (IAnalysisService.RecoverStuckAsync, sem chamar a IA); senão uma versão presa faria toda coleta adiar a
+// revisão dela e virar varredura completa.
 public sealed class CollectionWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<CollectorOptions> options,
@@ -121,8 +124,15 @@ public sealed class CollectionWorker(
 
     private async Task RunAnalysisAsync(CollectorOptions collector, AnalyzerOptions analyzer, CancellationToken stoppingToken)
     {
+        AnalysisRunOptions runOptions = new(analyzer.MaxVersionsPerRun, analyzer.StuckAfter)
+        {
+            PdfTimeout = collector.PdfTimeout,
+            MaxAttempts = analyzer.MaxAttempts,
+        };
+
         if (analyzer.Enabled != true)
         {
+            await RecoverStuckAnalysesAsync(runOptions, stoppingToken);
             return;
         }
 
@@ -130,14 +140,9 @@ public sealed class CollectionWorker(
         if (_analysisNotBefore is { } notBefore && startedAt < notBefore)
         {
             logger.LogInformation("Análise por IA adiada até {NotBefore} (limite do provedor).", notBefore);
+            await RecoverStuckAnalysesAsync(runOptions, stoppingToken);
             return;
         }
-
-        AnalysisRunOptions runOptions = new(analyzer.MaxVersionsPerRun, analyzer.StuckAfter)
-        {
-            PdfTimeout = collector.PdfTimeout,
-            MaxAttempts = analyzer.MaxAttempts,
-        };
 
         try
         {
@@ -152,19 +157,42 @@ public sealed class CollectionWorker(
 
             logger.LogInformation(
                 "Análise por IA concluída em {Elapsed}: {Completed} concluídas, {Failed} com falha, {Retried} adiadas, {Recovered} recuperadas, " +
-                "{MilestonesCreated} marcos gravados, {MilestonesDiscarded} descartados; parada: {StopReason}.",
+                "{MilestonesCreated} marcos gravados, {MilestonesUnverified} não verificados (guardados para revisão); parada: {StopReason}.",
                 timeProvider.GetUtcNow() - startedAt,
                 summary.Completed,
                 summary.Failed,
                 summary.Retried,
                 summary.Recovered,
                 summary.MilestonesCreated,
-                summary.MilestonesDiscarded,
+                summary.MilestonesUnverified,
                 summary.StopReason);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Execução da análise por IA falhou; nova tentativa depois da próxima coleta.");
+        }
+    }
+
+    // Só a recuperação de análises presas (sem IA); a falha é registrada e a próxima execução tenta de novo
+    private async Task RecoverStuckAnalysesAsync(AnalysisRunOptions runOptions, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+            IAnalysisService analysis = scope.ServiceProvider.GetRequiredService<IAnalysisService>();
+
+            AnalysisRunSummary summary = await analysis.RecoverStuckAsync(runOptions, stoppingToken);
+            if (summary.Recovered > 0 || summary.Failed > 0)
+            {
+                logger.LogInformation(
+                    "Análises presas tratadas sem a análise por IA: {Recovered} voltaram a Pending, {Failed} esgotaram as tentativas.",
+                    summary.Recovered,
+                    summary.Failed);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Recuperação das análises presas falhou; nova tentativa depois da próxima coleta.");
         }
     }
 

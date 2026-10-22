@@ -209,6 +209,14 @@ internal sealed class InMemoryStore :
 
     void IAnalysisRepository.Add(Analysis analysis) => _pending.Add(analysis);
 
+    Task<Analysis?> IAnalysisRepository.GetLatestByVersionAsync(Guid noteVersionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Load(Analyses
+            .Where(analysis => analysis.NoteVersionId == noteVersionId)
+            .OrderByDescending(analysis => analysis.GeneratedAt)
+            .FirstOrDefault()));
+    }
+
     Task<IReadOnlyList<PendingAnalysis>> INoteVersionRepository.ListPendingAnalysisAsync(int limit, CancellationToken cancellationToken)
     {
         List<PendingAnalysis> pending =

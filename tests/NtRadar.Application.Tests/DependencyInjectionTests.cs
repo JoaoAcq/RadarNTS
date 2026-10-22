@@ -39,6 +39,7 @@ public class DependencyInjectionTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<TechnicalNoteService>());
         Assert.IsType<CollectionService>(scope.ServiceProvider.GetRequiredService<ICollectionService>());
         Assert.IsType<AnalysisService>(scope.ServiceProvider.GetRequiredService<IAnalysisService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<AnalysisReviewService>());
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 }

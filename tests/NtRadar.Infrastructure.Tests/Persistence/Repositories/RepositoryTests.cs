@@ -297,6 +297,35 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("{\"headline\":\"Título\"}", saved.Content);
     }
 
+    // T-304: análise vigente da versão (a mais recente), rastreada para a revisão humana alterar o conteúdo
+    [Fact]
+    public async Task AnalysisRepository_GetLatestByVersionAsync_ReturnsTheMostRecentAnalysisTracked()
+    {
+        (TechnicalNote note, NoteVersion version) = await SeedNoteAsync();
+        NoteVersion other = NoteVersion.Create(note.Id, "1.10", PublishedOn, PdfUrl, null);
+        DateTimeOffset now = new(2026, 10, 22, 12, 0, 0, TimeSpan.Zero);
+        Analysis older = Analysis.Create(version.Id, "modelo", "{\"headline\":\"Antiga\"}", ImpactLevel.Low, now.AddHours(-2));
+        Analysis latest = Analysis.Create(version.Id, "modelo", "{\"headline\":\"Vigente\"}", ImpactLevel.Low, now);
+        Analysis ofOtherVersion = Analysis.Create(other.Id, "modelo", "{\"headline\":\"Outra\"}", ImpactLevel.Low, now.AddHours(1));
+        _context.AddRange(other, older, latest, ofOtherVersion);
+        await _context.SaveChangesAsync();
+
+        await using (NtRadarDbContext editing = NewContext())
+        {
+            AnalysisRepository repository = new(editing);
+            Analysis? found = await repository.GetLatestByVersionAsync(version.Id);
+
+            Assert.Equal(latest.Id, found?.Id);
+            Assert.Null(await repository.GetLatestByVersionAsync(Guid.NewGuid()));
+
+            found!.ReviseContent("{\"headline\":\"Revisada\"}");
+            await new UnitOfWork(editing).SaveChangesAsync();
+        }
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal("{\"headline\":\"Revisada\"}", (await reading.Analyses.SingleAsync(a => a.Id == latest.Id)).Content);
+    }
+
     [Fact]
     public async Task MilestoneRepository_Remove_DeletesAMilestoneLoadedWithoutTracking()
     {

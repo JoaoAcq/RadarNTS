@@ -262,6 +262,33 @@ public class TechnicalNoteServiceTests
         Assert.Equal(2, _store.SaveCount);
     }
 
+    // T-304: corrigir marco de uma versão em revisão de marcos funciona e a versão passa a decidir com ele
+    [Fact]
+    public async Task CorrectMilestoneAsync_VersionUnderMilestoneReview_CorrectsAndTheVersionDecides()
+    {
+        RegisteredTechnicalNote registered = await RegisterNoteAsync("1.00");
+        NoteVersion older = Assert.Single(_store.Versions);
+        older.StartAnalysis(new DateTimeOffset(2026, 10, 2, 0, 0, 0, TimeSpan.Zero));
+        older.CompleteAnalysis();
+        _store.Milestones.Add(Milestone.Create(older.Id, new DateOnly(2026, 11, 1), MilestoneType.Production, "Antigo", "trecho antigo"));
+        NoteVersionDto newerDto = await _service.AddVersionAsync(new AddNoteVersionCommand(registered.TechnicalNoteId, "1.10", new DateOnly(2026, 10, 10), PdfUrl));
+        NoteVersion newer = _store.Versions.Single(v => v.Id == newerDto.Id);
+        newer.StartAnalysis(new DateTimeOffset(2026, 10, 11, 0, 0, 0, TimeSpan.Zero));
+        newer.CompleteAnalysis(requiresMilestoneReview: true);
+        Milestone aiMilestone = Milestone.Create(newer.Id, new DateOnly(2027, 1, 1), MilestoneType.Production, "Produção", "trecho da análise anterior", 3);
+        _store.Milestones.Add(aiMilestone);
+
+        MilestoneDto result = await _service.CorrectMilestoneAsync(new CorrectMilestoneCommand(
+            aiMilestone.Id, new DateOnly(2027, 2, 1), MilestoneType.Production, "Produção corrigida"));
+
+        Assert.True(result.IsManuallyCorrected);
+        Assert.Equal("trecho da análise anterior", aiMilestone.SourceExcerpt);
+        Assert.True(newer.RequiresMilestoneReview);
+        MilestoneDto effective = Assert.Single(await _service.GetEffectiveMilestonesAsync(registered.TechnicalNoteId));
+        Assert.Equal(aiMilestone.Id, effective.Id);
+        Assert.Equal(new DateOnly(2027, 2, 1), effective.Date);
+    }
+
     // ---------- Marcos vigentes (MilestoneTimeline) ----------
 
     [Fact]

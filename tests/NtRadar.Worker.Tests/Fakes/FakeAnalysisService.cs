@@ -6,6 +6,21 @@ namespace NtRadar.Worker.Tests.Fakes;
 internal sealed class AnalysisRunLog
 {
     private readonly SemaphoreSlim _runs = new(0);
+    private readonly SemaphoreSlim _recoveries = new(0);
+
+    // Execuções só da recuperação de análises presas (análise desligada ou adiada pelo limite do provedor)
+    public List<AnalysisRunOptions> Recoveries { get; } = [];
+
+    public int RecoveryCount
+    {
+        get
+        {
+            lock (Recoveries)
+            {
+                return Recoveries.Count;
+            }
+        }
+    }
 
     public List<AnalysisRunOptions> Options { get; } = [];
 
@@ -40,6 +55,18 @@ internal sealed class AnalysisRunLog
     }
 
     public Task<bool> WaitForRunAsync(TimeSpan timeout) => _runs.WaitAsync(timeout);
+
+    public void RecordRecovery(AnalysisRunOptions options)
+    {
+        lock (Recoveries)
+        {
+            Recoveries.Add(options);
+        }
+
+        _recoveries.Release();
+    }
+
+    public Task<bool> WaitForRecoveryAsync(TimeSpan timeout) => _recoveries.WaitAsync(timeout);
 }
 
 internal sealed class FakeAnalysisService(AnalysisRunLog log) : IAnalysisService
@@ -56,5 +83,11 @@ internal sealed class FakeAnalysisService(AnalysisRunLog log) : IAnalysisService
         }
 
         return Task.FromResult(log.Summaries.TryGetValue(run, out AnalysisRunSummary? summary) ? summary : Empty);
+    }
+
+    public Task<AnalysisRunSummary> RecoverStuckAsync(AnalysisRunOptions options, CancellationToken cancellationToken = default)
+    {
+        log.RecordRecovery(options);
+        return Task.FromResult(Empty with { Recovered = 1 });
     }
 }

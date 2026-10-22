@@ -541,4 +541,31 @@ public class NoteVersionTests
         Assert.Throws<DomainException>(() => NoteVersion.EnsureValidPublication(default, PdfUrl));
         Assert.Throws<DomainException>(() => NoteVersion.EnsureValidPublication(PublishedOn, new Uri("ftp://example.com/x.pdf")));
     }
+
+    // ---------- Conclusão da revisão de marcos (T-304) ----------
+
+    [Fact]
+    public void ConcludeMilestoneReview_UnderReview_ClearsTheFlagAndKeepsTheAnalysisState()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis(StartedAt);
+        noteVersion.CompleteAnalysis(requiresMilestoneReview: true);
+
+        noteVersion.ConcludeMilestoneReview();
+
+        Assert.False(noteVersion.RequiresMilestoneReview);
+        Assert.Equal(AnalysisStatus.Completed, noteVersion.AnalysisStatus);
+        Assert.False(noteVersion.NeedsReanalysis);
+    }
+
+    [Fact]
+    public void ConcludeMilestoneReview_NotUnderReview_Throws()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis(StartedAt);
+        noteVersion.CompleteAnalysis();
+
+        Assert.Throws<DomainException>(() => noteVersion.ConcludeMilestoneReview());
+        Assert.Throws<DomainException>(() => Version().ConcludeMilestoneReview());
+    }
 }

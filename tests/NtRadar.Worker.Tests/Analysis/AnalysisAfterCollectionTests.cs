@@ -133,6 +133,55 @@ public sealed class AnalysisAfterCollectionTests : IAsyncDisposable
         await worker.StopAsync(CancellationToken.None);
     }
 
+    private async Task WaitForRecoveriesAsync(int expectedRuns)
+    {
+        for (int attempt = 0; attempt < 100 && _analyses.RecoveryCount < expectedRuns; attempt++)
+        {
+            await _analyses.WaitForRecoveryAsync(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.Equal(expectedRuns, _analyses.RecoveryCount);
+    }
+
+    // T-304 (2ª revisão da T-303): sem a análise, uma versão presa em InProgress forçaria toda coleta a ser varredura
+    // completa; a recuperação roda depois de cada coleta mesmo com a análise desligada
+    [Fact]
+    public async Task Disabled_StillRecoversStuckAnalysesAfterEachCollection()
+    {
+        CollectionWorker worker = CreateWorker(Settings(
+            ("Analyzer:Enabled", "false"),
+            ("Analyzer:StuckAfter", "00:45:00"),
+            ("Analyzer:MaxAttempts", "4")));
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilCollectionAsync(1, TimeSpan.FromMinutes(30));
+        await WaitForRecoveriesAsync(1);
+        await AdvanceUntilCollectionAsync(2, TimeSpan.FromHours(2));
+        await WaitForRecoveriesAsync(2);
+
+        Assert.Equal(0, _analyses.Count);
+        AnalysisRunOptions options = _analyses.Recoveries[0];
+        Assert.Equal(TimeSpan.FromMinutes(45), options.StuckAfter);
+        Assert.Equal(4, options.MaxAttempts);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    // A análise completa já recupera as presas: não há chamada separada
+    [Fact]
+    public async Task Enabled_DoesNotRunTheSeparateRecovery()
+    {
+        CollectionWorker worker = CreateWorker(Settings());
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilCollectionAsync(1, TimeSpan.FromMinutes(30));
+        await WaitForAnalysesAsync(1);
+        await AdvanceUntilCollectionAsync(2, TimeSpan.FromHours(2));
+        await WaitForAnalysesAsync(2);
+
+        Assert.Equal(0, _analyses.RecoveryCount);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
     [Fact]
     public async Task RateLimited_SkipsTheAnalysisUntilRetryAfterHasPassed()
     {
@@ -152,6 +201,9 @@ public sealed class AnalysisAfterCollectionTests : IAsyncDisposable
         // a da 3ª também é pulada (02:00 < 02:35), então a contagem é exata
         await AdvanceUntilCollectionAsync(3, TimeSpan.FromHours(3));
         Assert.Equal(1, _analyses.Count);
+
+        // Enquanto a análise está adiada, a recuperação de análises presas continua rodando (execuções de 01:00 e 02:00)
+        await WaitForRecoveriesAsync(2);
 
         // 4ª coleta (03:00): a espera passou e a análise volta
         await AdvanceUntilCollectionAsync(4, TimeSpan.FromHours(2));

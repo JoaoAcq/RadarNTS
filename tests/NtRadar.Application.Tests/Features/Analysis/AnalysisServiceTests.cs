@@ -91,7 +91,7 @@ public sealed class AnalysisServiceTests
 
         Assert.Equal(1, summary.Completed);
         Assert.Equal(2, summary.MilestonesCreated);
-        Assert.Equal(0, summary.MilestonesDiscarded);
+        Assert.Equal(0, summary.MilestonesUnverified);
         Assert.Equal(AnalysisRunStopReason.None, summary.StopReason);
     }
 
@@ -169,7 +169,7 @@ public sealed class AnalysisServiceTests
         Assert.Equal(1, document.RootElement.GetProperty("unverifiedMilestones").GetArrayLength());
 
         Assert.False(version.RequiresMilestoneReview);
-        Assert.Equal(1, summary.MilestonesDiscarded);
+        Assert.Equal(1, summary.MilestonesUnverified);
         Assert.Equal(1, summary.MilestonesCreated);
         Assert.Equal(1, summary.Completed);
     }
@@ -241,7 +241,7 @@ public sealed class AnalysisServiceTests
 
         Milestone milestone = Assert.Single(_store.Milestones);
         Assert.Equal("ambiente de homologacao estara disponivel em 01/09/2026", milestone.SourceExcerpt);
-        Assert.Equal(0, summary.MilestonesDiscarded);
+        Assert.Equal(0, summary.MilestonesUnverified);
     }
 
     [Fact]
@@ -585,6 +585,58 @@ public sealed class AnalysisServiceTests
         Assert.Equal(0, version.AnalysisAttempts);
         Assert.Equal(2, _store.SaveCount);
         Assert.Empty(_store.Analyses);
+    }
+
+    // T-304 (2ª revisão da T-303): o Worker recupera as análises presas mesmo com a análise por IA desligada
+    [Fact]
+    public async Task RecoverStuckAsync_ReturnsStuckVersionsToPendingOrFailedWithoutAnalyzing()
+    {
+        NoteVersion stuck = SeedVersion(number: "2026.001");
+        stuck.StartAnalysis(Now - TimeSpan.FromHours(2));
+        NoteVersion exhausted = SeedVersion(number: "2026.002");
+        exhausted.StartAnalysis(Now - TimeSpan.FromHours(3));
+        exhausted.ResetAnalysis();
+        exhausted.StartAnalysis(Now - TimeSpan.FromHours(2));
+        NoteVersion running = SeedVersion(number: "2026.003");
+        running.StartAnalysis(Now - TimeSpan.FromMinutes(5));
+        NoteVersion pending = SeedVersion(number: "2026.004");
+
+        AnalysisRunSummary summary = await CreateService().RecoverStuckAsync(Options with { MaxAttempts = 2 });
+
+        Assert.Equal(AnalysisStatus.Pending, stuck.AnalysisStatus);
+        Assert.Equal(AnalysisStatus.Failed, exhausted.AnalysisStatus);
+        Assert.Equal(AnalysisStatus.InProgress, running.AnalysisStatus);
+        Assert.Equal(AnalysisStatus.Pending, pending.AnalysisStatus);
+        Assert.Equal(1, summary.Recovered);
+        Assert.Equal(1, summary.Failed);
+        Assert.Equal(0, summary.Completed);
+        Assert.Empty(_analyzer.Requests);
+        Assert.Empty(_downloader.Downloads);
+        Assert.Equal(1, _store.SaveCount);
+    }
+
+    [Fact]
+    public async Task RecoverStuckAsync_NothingStuck_SavesNothing()
+    {
+        SeedVersion();
+
+        AnalysisRunSummary summary = await CreateService().RecoverStuckAsync(Options);
+
+        Assert.Equal(0, summary.Recovered);
+        Assert.Equal(0, _store.SaveCount);
+    }
+
+    [Fact]
+    public async Task RecoverStuckAsync_SaveFailure_IsLoggedAndReturnsEmpty()
+    {
+        NoteVersion stuck = SeedVersion();
+        stuck.StartAnalysis(Now - TimeSpan.FromHours(2));
+        _store.SaveFailures.Enqueue(new InvalidOperationException("banco caiu"));
+
+        AnalysisRunSummary summary = await CreateService().RecoverStuckAsync(Options);
+
+        Assert.Equal(0, summary.Recovered);
+        Assert.Equal(AnalysisStatus.InProgress, stuck.AnalysisStatus);
     }
 
     [Fact]

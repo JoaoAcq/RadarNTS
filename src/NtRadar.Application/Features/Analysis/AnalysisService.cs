@@ -19,8 +19,9 @@ namespace NtRadar.Application.Features.Analysis;
 // (PdfText.FindPageNumber) -> grava, num único SaveChanges, a Analysis, os marcos e o CompleteAnalysis.
 //
 // Conteúdo gravado (JSONB): o NoteAnalysisContent validado, com os marcos verificados em "milestones" e os não
-// verificados em "unverifiedMilestones" (com o motivo). Marco não verificado nunca vira Milestone (o SPEC exige o trecho
-// do PDF de origem), mas também não some: fica na análise para revisão humana.
+// verificados em "unverifiedMilestones" (com o motivo). Marco não verificado nunca vira Milestone sozinho (o SPEC exige o
+// trecho do PDF de origem), mas também não some: fica na análise para revisão humana (promoção na T-304,
+// AnalysisReviewService; o marco promovido é humano e a reanálise não o apaga).
 //
 // Marcos da própria versão:
 // - Se a IA devolveu marcos e nenhum foi verificado, a versão é concluída com RequiresMilestoneReview: nenhum marco é
@@ -37,8 +38,8 @@ namespace NtRadar.Application.Features.Analysis;
 // - RateLimited: volta a Pending sem contar a tentativa e encerra a execução (informa RetryAfter).
 // - NotConfigured: encerra a execução sem alterar as versões (a tentativa é desfeita).
 // - As demais (PDF inválido/protegido, HTTP 4xx, resposta inválida, bloqueio, recusa, conflito na gravação): Failed.
-//   Failed não é repetido automaticamente: Revise (PDF republicado) e MarkForReanalysis (telas futuras, T-304/T-404)
-//   devolvem a versão à fila com as tentativas zeradas.
+//   Failed não é repetido automaticamente: Revise (PDF republicado) e MarkForReanalysis (AnalysisReviewService, T-304;
+//   tela na T-404) devolvem a versão à fila com as tentativas zeradas.
 // A falha de uma versão não interrompe as outras. Se a gravação do resultado falhar, a versão é recarregada (estado do
 // banco: InProgress) e devolvida a Pending/Failed; se nem isso gravar, a recuperação de análises presas resolve depois.
 // Só o cancelamento do chamador é propagado (a versão em andamento volta a Pending sem contar a tentativa, se der).
@@ -64,11 +65,7 @@ public sealed class AnalysisService(
 
     public async Task<AnalysisRunSummary> AnalyzePendingAsync(AnalysisRunOptions options, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxVersions, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxAttempts, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.StuckAfter, TimeSpan.Zero, nameof(options));
-        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.PdfTimeout, TimeSpan.Zero, nameof(options));
+        ValidateOptions(options);
         cancellationToken.ThrowIfCancellationRequested();
 
         RunTally tally = new();
@@ -87,6 +84,27 @@ public sealed class AnalysisService(
         }
 
         return tally.ToSummary();
+    }
+
+    // Só a recuperação de análises presas, sem chamar o portal nem a IA (T-304): o Worker usa com a análise desligada ou
+    // adiada pelo limite do provedor, para uma versão presa em InProgress não forçar toda coleta a ser varredura completa
+    public async Task<AnalysisRunSummary> RecoverStuckAsync(AnalysisRunOptions options, CancellationToken cancellationToken = default)
+    {
+        ValidateOptions(options);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        RunTally tally = new();
+        await RecoverStuckAsync(options, tally, cancellationToken);
+        return tally.ToSummary();
+    }
+
+    private static void ValidateOptions(AnalysisRunOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxVersions, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxAttempts, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.StuckAfter, TimeSpan.Zero, nameof(options));
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(options.PdfTimeout, TimeSpan.Zero, nameof(options));
     }
 
     // Análises presas: InProgress há mais de StuckAfter (ou sem início gravado) voltam a Pending, ou viram Failed se já
@@ -365,13 +383,13 @@ public sealed class AnalysisService(
             case OutcomeKind.Completed:
                 tally.Completed++;
                 tally.MilestonesCreated += outcome.Created;
-                tally.MilestonesDiscarded += outcome.Discarded;
+                tally.MilestonesUnverified += outcome.Unverified;
                 logger.LogInformation(
-                    "Análise da NT {Number} versão {Version} concluída: {Created} marcos gravados, {Discarded} não verificados (trecho não achado no PDF), revisão de marcos: {RequiresReview}.",
+                    "Análise da NT {Number} versão {Version} concluída: {Created} marcos gravados, {Unverified} não verificados (trecho não achado no PDF, guardados para revisão), revisão de marcos: {RequiresReview}.",
                     candidate.NoteNumber,
                     candidate.Version,
                     outcome.Created,
-                    outcome.Discarded,
+                    outcome.Unverified,
                     outcome.RequiresReview);
                 break;
             case OutcomeKind.Retried:
@@ -460,7 +478,7 @@ public sealed class AnalysisService(
         Failed,
     }
 
-    private sealed record Outcome(OutcomeKind Kind, int Created = 0, int Discarded = 0, bool RequiresReview = false)
+    private sealed record Outcome(OutcomeKind Kind, int Created = 0, int Unverified = 0, bool RequiresReview = false)
     {
         public static Outcome Untouched { get; } = new(OutcomeKind.Untouched);
 
@@ -468,7 +486,7 @@ public sealed class AnalysisService(
 
         public static Outcome Failed { get; } = new(OutcomeKind.Failed);
 
-        public static Outcome Completed(int created, int discarded, bool requiresReview) => new(OutcomeKind.Completed, created, discarded, requiresReview);
+        public static Outcome Completed(int created, int unverified, bool requiresReview) => new(OutcomeKind.Completed, created, unverified, requiresReview);
     }
 
     // Contadores de uma execução
@@ -484,7 +502,7 @@ public sealed class AnalysisService(
 
         public int MilestonesCreated { get; set; }
 
-        public int MilestonesDiscarded { get; set; }
+        public int MilestonesUnverified { get; set; }
 
         public AnalysisRunStopReason StopReason { get; set; }
 
@@ -492,7 +510,7 @@ public sealed class AnalysisService(
 
         public AnalysisRunSummary ToSummary()
         {
-            return new AnalysisRunSummary(Recovered, Completed, Failed, Retried, MilestonesCreated, MilestonesDiscarded, StopReason, RetryAfter);
+            return new AnalysisRunSummary(Recovered, Completed, Failed, Retried, MilestonesCreated, MilestonesUnverified, StopReason, RetryAfter);
         }
     }
 }

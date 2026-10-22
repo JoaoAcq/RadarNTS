@@ -21,6 +21,9 @@ public static class DependencyInjection
 
         // Análise por IA (T-303): o Worker cria um escopo por execução; analisador, PDF e repositórios vêm da Infrastructure
         services.AddScoped<IAnalysisService, AnalysisService>();
+
+        // Revisão humana da análise (T-304): promover marco não verificado, concluir revisão, recolocar Failed na fila
+        services.AddScoped<AnalysisReviewService>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

@@ -344,4 +344,19 @@ public class MilestoneTimelineTests
         Assert.Throws<ArgumentNullException>(() => MilestoneTimeline.Effective(null!, []));
         Assert.Throws<ArgumentNullException>(() => MilestoneTimeline.Effective([], null!));
     }
+
+    // T-304: concluída a revisão, a versão volta a decidir: sem marcos, o Cronograma fica vazio para a NT
+    [Fact]
+    public void Effective_ReviewConcludedWithoutMilestones_DecidesEmpty()
+    {
+        NoteVersion v100 = Version("1.00", new DateOnly(2026, 6, 1));
+        NoteVersion v110 = Version("1.10", new DateOnly(2026, 9, 1));
+        v110.StartAnalysis(new DateTimeOffset(2026, 9, 2, 0, 0, 0, TimeSpan.Zero));
+        v110.CompleteAnalysis(requiresMilestoneReview: true);
+        Milestone oldProduction = CreateMilestone(v100, Production, MilestoneType.Production);
+
+        v110.ConcludeMilestoneReview();
+
+        Assert.Empty(MilestoneTimeline.Effective([v100, v110], [oldProduction]));
+    }
 }

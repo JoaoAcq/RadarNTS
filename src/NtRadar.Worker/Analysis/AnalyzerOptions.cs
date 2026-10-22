@@ -17,7 +17,8 @@ public sealed class AnalyzerOptions
     // bem abaixo da cota diária da camada gratuita do provedor
     public int MaxVersionsPerRun { get; set; } = 5;
 
-    // Análise em andamento há mais tempo que isso é considerada presa (o processo caiu no meio) e volta a Pending
+    // Análise em andamento há mais tempo que isso é considerada presa (o processo caiu no meio) e volta a Pending;
+    // a recuperação roda depois de cada coleta mesmo com a análise desligada (T-304)
     public TimeSpan StuckAfter { get; set; } = TimeSpan.FromMinutes(30);
 
     // Tentativas de análise de uma versão antes de uma falha transitória (ou análise presa) virar Failed; uma versão

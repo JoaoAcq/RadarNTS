@@ -126,6 +126,19 @@ public sealed class NoteVersion : Entity
         AnalysisAttempts = 0;
     }
 
+    // Conclusão da revisão humana dos marcos (T-304): desliga RequiresMilestoneReview e a versão volta a decidir o
+    // Cronograma (MilestoneTimeline): com os marcos que tiver (promovidos, corrigidos ou cadastrados à mão) ou, sem
+    // nenhum, deixando a NT sem datas. Não mexe no estado da análise; uma análise concluída depois recalcula a flag
+    public void ConcludeMilestoneReview()
+    {
+        if (!RequiresMilestoneReview)
+        {
+            throw new DomainException("A versão não tem revisão de marcos pendente.");
+        }
+
+        RequiresMilestoneReview = false;
+    }
+
     // Pending ou Failed -> InProgress; startedAt vem de quem chama (sem relógio no domínio) e é gravado em UTC,
     // para a análise (T-303) reconhecer uma análise presa em InProgress (processo caiu no meio) e devolvê-la a Pending
     public void StartAnalysis(DateTimeOffset startedAt)

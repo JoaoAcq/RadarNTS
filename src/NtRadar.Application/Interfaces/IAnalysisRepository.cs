@@ -7,4 +7,8 @@ namespace NtRadar.Application.Interfaces;
 public interface IAnalysisRepository
 {
     void Add(Analysis analysis);
+
+    // Análise vigente da versão (maior GeneratedAt), ou null sem análise. Rastreada: a revisão humana (T-304) altera o
+    // conteúdo (Analysis.ReviseContent) e grava pelo IUnitOfWork
+    Task<Analysis?> GetLatestByVersionAsync(Guid noteVersionId, CancellationToken cancellationToken = default);
 }

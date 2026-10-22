@@ -87,4 +87,32 @@ public class AnalysisTests
         Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), analysis.GeneratedAt);
         Assert.Equal(local.UtcDateTime, analysis.GeneratedAt.UtcDateTime);
     }
+
+    // ---------- Revisão do conteúdo (T-304: marco não verificado promovido) ----------
+
+    [Fact]
+    public void ReviseContent_ValidJsonObject_ReplacesOnlyTheContent()
+    {
+        Analysis analysis = Analysis.Create(VersionId, "gemini", Json, ImpactLevel.High, GeneratedAt);
+        const string revised = "{\"summary\":\"Resumo\",\"unverifiedMilestones\":[]}";
+
+        analysis.ReviseContent(revised);
+
+        Assert.Equal(revised, analysis.Content);
+        Assert.Equal("gemini", analysis.AiModel);
+        Assert.Equal(ImpactLevel.High, analysis.Impact);
+        Assert.Equal(GeneratedAt, analysis.GeneratedAt);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("não é json")]
+    public void ReviseContent_InvalidContent_ThrowsAndKeepsTheContent(string content)
+    {
+        Analysis analysis = Analysis.Create(VersionId, "gemini", Json, ImpactLevel.High, GeneratedAt);
+
+        Assert.Throws<DomainException>(() => analysis.ReviseContent(content));
+        Assert.Equal(Json, analysis.Content);
+    }
 }
