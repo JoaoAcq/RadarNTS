@@ -24,6 +24,9 @@ public static class DependencyInjection
         // Download do PDF das Notas Técnicas (hash SHA-256 calculado na Application)
         services.AddPdfDownloader();
 
+        // Extração do texto do PDF por página (PdfPig), entrada da análise por IA
+        services.AddPdfTextExtractor();
+
         return services;
     }
 }
