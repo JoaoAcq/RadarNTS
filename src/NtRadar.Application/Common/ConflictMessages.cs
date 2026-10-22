@@ -1,6 +1,6 @@
 namespace NtRadar.Application.Common;
 
-// Mensagens de duplicidade usadas tanto na pré-checagem dos casos de uso quanto na tradução da violação
+// Mensagens de conflito na gravação. As de duplicidade são usadas tanto na pré-checagem dos casos de uso quanto na tradução da violação
 // de unicidade do banco (janela de concorrência): o usuário vê o mesmo texto nos dois caminhos
 public static class ConflictMessages
 {
@@ -15,6 +15,9 @@ public static class ConflictMessages
 
     // T-304: a tela mostrou uma análise que já foi substituída por uma reanálise
     public const string AnalysisOutdated = "A análise da versão foi refeita; recarregue a página antes de revisar os marcos.";
+
+    // T-305: outra operação gravou a mesma linha entre a leitura e a gravação (token de concorrência)
+    public const string ConcurrentChange = "Os dados foram alterados por outra operação. Recarregue e tente de novo.";
 
     public const string Generic = "Já existe um registro com estes dados.";
 }

@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using NtRadar.Application.Common;
 using NtRadar.Application.Interfaces;
 
@@ -18,6 +19,13 @@ public sealed class UnitOfWork(NtRadarDbContext context) : IUnitOfWork
         catch (Exception exception)
         {
             context.ChangeTracker.Clear();
+
+            // Token xmin não bateu (T-305): outra operação gravou a linha depois da leitura (ex.: duas promoções do mesmo
+            // marco não verificado). Vira ConflictException de alteração concorrente; quem chama recarrega e tenta de novo
+            if (exception is DbUpdateConcurrencyException)
+            {
+                throw new ConflictException(ConflictMessages.ConcurrentChange, exception, ConflictReason.ConcurrentChange);
+            }
 
             // Violação de unicidade (ex.: duas abas cadastrando a mesma NT) vira ConflictException com mensagem amigável;
             // as demais falhas seguem como vieram

@@ -218,6 +218,66 @@ public class CollectionServiceTests
         Assert.Equal(1, summary.DeferredRevisions);
     }
 
+    // T-305: a análise mudou a versão entre a leitura e a gravação da revisão (xmin): a revisão é adiada (Deferred),
+    // para o Worker forçar a varredura completa e refazê-la; sem isso o hash novo nunca seria gravado
+    [Fact]
+    public async Task RunAsync_RevisionWithConcurrentChange_IsDeferredNotFailure()
+    {
+        NoteVersion existing = SeedVersion();
+        existing.StartAnalysis(DateTimeOffset.UtcNow);
+        existing.CompleteAnalysis();
+        string originalHash = existing.PdfSha256!;
+        _downloader.Serve(PdfUrl, "%PDF-1.4 corrigido");
+        _store.SaveFailures.Enqueue(new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange));
+        CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication(), Publication(number: "2026.008")));
+
+        CollectionSummary summary = await service.RunAsync(Options(fullSweep: true));
+
+        Assert.Equal(originalHash, existing.PdfSha256);
+        Assert.Contains(_store.Notes, n => n.Number == "2026.008");
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(0, source.Revised);
+        Assert.Equal(1, source.Deferred);
+        Assert.Equal(0, source.Failures);
+        Assert.Equal(1, summary.DeferredRevisions);
+    }
+
+    // T-305 (sugestão da revisão): alteração concorrente ao gravar o hash ou a URL nova também é adiada (Deferred),
+    // não contada como falha; a varredura completa da próxima execução refaz a gravação
+    [Fact]
+    public async Task RunAsync_HashRecordWithConcurrentChange_IsDeferredNotFailure()
+    {
+        NoteVersion existing = SeedVersion(sha256: null);
+        _store.SaveFailures.Enqueue(new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange));
+        CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication()));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        Assert.Null(existing.PdfSha256);
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(0, source.HashRecorded);
+        Assert.Equal(1, source.Deferred);
+        Assert.Equal(0, source.Failures);
+    }
+
+    [Fact]
+    public async Task RunAsync_ListingUpdateWithConcurrentChange_IsDeferredNotFailure()
+    {
+        NoteVersion existing = SeedVersion();
+        Uri movedUrl = new("https://example.com/nova-url.pdf");
+        _downloader.Serve(movedUrl, "%PDF-1.4 " + PdfUrl);
+        _store.SaveFailures.Enqueue(new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange));
+        CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication(pdfUrl: movedUrl)));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        Assert.Equal(PdfUrl, existing.PdfUrl);
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(0, source.Unchanged);
+        Assert.Equal(1, source.Deferred);
+        Assert.Equal(0, source.Failures);
+    }
+
     [Fact]
     public async Task RunAsync_NoDeferredRevision_SummaryReportsZero()
     {

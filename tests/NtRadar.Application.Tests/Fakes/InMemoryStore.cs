@@ -203,9 +203,34 @@ internal sealed class InMemoryStore :
         return Task.FromResult<IReadOnlyList<Milestone>>(Milestones.Where(milestone => noteVersionIds.Contains(milestone.NoteVersionId)).ToList());
     }
 
+    // Caminho de alteração (T-305): "rastreia" os marcos, como o EF, para o Remove poder apagá-los
+    Task<IReadOnlyList<Milestone>> IMilestoneRepository.ListByVersionsForUpdateAsync(IReadOnlyCollection<Guid> noteVersionIds, CancellationToken cancellationToken)
+    {
+        if (MilestoneQueryFailure is { } failure)
+        {
+            MilestoneQueryFailure = null;
+            throw failure;
+        }
+
+        return Task.FromResult<IReadOnlyList<Milestone>>(Milestones
+            .Where(milestone => noteVersionIds.Contains(milestone.NoteVersionId))
+            .Select(milestone => Load(milestone)!)
+            .ToList());
+    }
+
     void IMilestoneRepository.Add(Milestone milestone) => _pending.Add(milestone);
 
-    void IMilestoneRepository.Remove(Milestone milestone) => _pendingRemovals.Add(milestone);
+    // Como o MilestoneRepository (T-305): só apaga marco carregado pelo caminho rastreado (GetByIdAsync ou
+    // ListByVersionsForUpdateAsync); o lido por ListByVersionsAsync não tem o token xmin e daria conflito falso no banco
+    void IMilestoneRepository.Remove(Milestone milestone)
+    {
+        if (!_loaded.ContainsKey(milestone))
+        {
+            throw new InvalidOperationException("Marco não rastreado: carregue-o por GetByIdAsync ou ListByVersionsForUpdateAsync antes de removê-lo.");
+        }
+
+        _pendingRemovals.Add(milestone);
+    }
 
     void IAnalysisRepository.Add(Analysis analysis) => _pending.Add(analysis);
 

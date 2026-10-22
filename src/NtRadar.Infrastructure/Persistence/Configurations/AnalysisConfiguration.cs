@@ -13,6 +13,9 @@ public sealed class AnalysisConfiguration : IEntityTypeConfiguration<Analysis>
         builder.HasKey(analysis => analysis.Id);
         builder.Property(analysis => analysis.Id).ValueGeneratedNever();
 
+        // T-305: duas promoções simultâneas de marco não verificado reescrevem o conteúdo da mesma análise; a segunda é recusada
+        builder.HasXminConcurrencyToken();
+
         builder.Property(analysis => analysis.AiModel).IsRequired();
 
         // Conteúdo validado da análise (NoteAnalysisContentJson, T-303; objeto JSON conferido no domínio), gravado como JSONB

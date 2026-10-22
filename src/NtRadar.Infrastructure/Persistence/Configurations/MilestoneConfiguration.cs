@@ -13,6 +13,9 @@ public sealed class MilestoneConfiguration : IEntityTypeConfiguration<Milestone>
         builder.HasKey(milestone => milestone.Id);
         builder.Property(milestone => milestone.Id).ValueGeneratedNever();
 
+        // T-305: correção manual e substituição pela reanálise não se sobrescrevem em silêncio
+        builder.HasXminConcurrencyToken();
+
         builder.Property(milestone => milestone.Date).IsRequired();
         builder.Property(milestone => milestone.Type).IsRequired().HasConversion<int>();
         builder.Property(milestone => milestone.Description).IsRequired();

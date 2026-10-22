@@ -34,10 +34,11 @@ namespace NtRadar.Application.Features.Analysis;
 //
 // Falhas:
 // - Transitórias (provedor fora do ar, portal fora do ar/HTTP 5xx/408/429, IOException, timeout do PDF, erro de
-//   persistência que não é conflito): a versão volta a Pending; depois de MaxAttempts tentativas vira Failed.
+//   persistência que não é conflito, alteração concorrente da linha na gravação — T-305, token xmin): a versão volta a
+//   Pending; depois de MaxAttempts tentativas vira Failed.
 // - RateLimited: volta a Pending sem contar a tentativa e encerra a execução (informa RetryAfter).
 // - NotConfigured: encerra a execução sem alterar as versões (a tentativa é desfeita).
-// - As demais (PDF inválido/protegido, HTTP 4xx, resposta inválida, bloqueio, recusa, conflito na gravação): Failed.
+// - As demais (PDF inválido/protegido, HTTP 4xx, resposta inválida, bloqueio, recusa, duplicidade na gravação): Failed.
 //   Failed não é repetido automaticamente: Revise (PDF republicado) e MarkForReanalysis (AnalysisReviewService, T-304;
 //   tela na T-404) devolvem a versão à fila com as tentativas zeradas.
 // A falha de uma versão não interrompe as outras. Se a gravação do resultado falhar, a versão é recarregada (estado do
@@ -306,12 +307,13 @@ public sealed class AnalysisService(
         return Outcome.Completed(created.Count, unverified.Count, requiresReview);
     }
 
-    // Erro do repositório (banco fora do ar) é transitório; o cancelamento do chamador segue como veio
+    // Erro do repositório (banco fora do ar) é transitório; o cancelamento do chamador segue como veio.
+    // Caminho de alteração (T-305): os marcos substituídos são removidos e precisam vir rastreados, com o xmin lido
     private async Task<IReadOnlyList<Milestone>> LoadMilestonesAsync(Guid noteVersionId, CancellationToken cancellationToken)
     {
         try
         {
-            return await milestones.ListByVersionsAsync([noteVersionId], cancellationToken);
+            return await milestones.ListByVersionsForUpdateAsync([noteVersionId], cancellationToken);
         }
         catch (Exception exception) when (!OperationTimeout.IsCallerCancellation(exception, cancellationToken))
         {
@@ -320,7 +322,8 @@ public sealed class AnalysisService(
     }
 
     // A gravação do resultado falhou: o UnitOfWork desanexou tudo. Recarrega a versão (no banco: InProgress, com o início
-    // e a tentativa gravados) e a devolve a Pending (ou Failed: conflito ou tentativas esgotadas)
+    // e a tentativa gravados) e a devolve a Pending (ou Failed: conflito definitivo ou tentativas esgotadas).
+    // Alteração concorrente (T-305) é transitória: o recarregamento já traz o estado novo e a análise é refeita depois
     private async Task RecoverFailedSaveAsync(
         PendingAnalysis candidate,
         AnalysisRunOptions options,
@@ -340,7 +343,7 @@ public sealed class AnalysisService(
             }
 
             Outcome outcome;
-            if (saveFailure is ConflictException)
+            if (saveFailure is ConflictException { Reason: not ConflictReason.ConcurrentChange })
             {
                 reloaded.FailAnalysis();
                 outcome = Outcome.Failed;

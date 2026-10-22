@@ -220,6 +220,36 @@ public sealed class AnalysisReviewServiceTests
         Assert.Equal(original, analysis.Content);
     }
 
+    // T-305: duas promoções simultâneas leem a mesma análise; a segunda gravação é recusada pelo token de concorrência
+    // (xmin da análise) e o IUnitOfWork a traduz para ConflictException de alteração concorrente
+    [Fact]
+    public async Task PromoteUnverifiedMilestoneAsync_ConcurrentPromotion_ThrowsConcurrentChangeConflictAndLeavesNothingPromoted()
+    {
+        (NoteVersion version, AnalysisEntity analysis) = SeedVersionUnderReview();
+        string original = analysis.Content;
+        _store.SaveFailures.Enqueue(new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange));
+
+        ConflictException conflict = await Assert.ThrowsAsync<ConflictException>(() => CreateService().PromoteUnverifiedMilestoneAsync(Promote(version, analysis)));
+
+        Assert.Equal(ConflictReason.ConcurrentChange, conflict.Reason);
+        Assert.Equal(ConflictMessages.ConcurrentChange, conflict.Message);
+        Assert.Empty(_store.Milestones);
+        Assert.Equal(original, analysis.Content);
+    }
+
+    // Conflitos detectados pelo próprio caso de uso: dado desatualizado na tela, não alteração concorrente na gravação
+    [Fact]
+    public async Task PromoteUnverifiedMilestoneAsync_AlreadyPromoted_ConflictReasonIsOutdated()
+    {
+        (NoteVersion version, AnalysisEntity analysis) = SeedVersionUnderReview();
+        AnalysisReviewService service = CreateService();
+        await service.PromoteUnverifiedMilestoneAsync(Promote(version, analysis));
+
+        ConflictException conflict = await Assert.ThrowsAsync<ConflictException>(() => service.PromoteUnverifiedMilestoneAsync(Promote(version, analysis)));
+
+        Assert.Equal(ConflictReason.Outdated, conflict.Reason);
+    }
+
     // O marco promovido é humano: a reanálise da versão não o apaga, e a nova análise começa sem promoções
     [Fact]
     public async Task PromoteUnverifiedMilestoneAsync_PromotedMilestoneSurvivesAReanalysis()

@@ -18,7 +18,9 @@ namespace NtRadar.Application.Features.Analysis;
 // - Recolocar na fila uma versão cuja análise falhou (NoteVersion.MarkForReanalysis, tentativas zeradas).
 // A correção de um marco existente continua em TechnicalNoteService.CorrectMilestoneAsync (vale também em revisão).
 // Erros: NotFoundException para versão/análise/marco inexistente; DomainException para regra violada;
-// ConflictException para marco já promovido ou análise que deixou de ser a vigente.
+// ConflictException para marco já promovido ou análise que deixou de ser a vigente (Reason Outdated) e, na gravação,
+// para alteração concorrente (T-305, Reason ConcurrentChange: duas promoções simultâneas leem a mesma análise; o token
+// xmin da análise recusa a segunda, sem marco duplicado nem marcação perdida).
 public sealed class AnalysisReviewService(
     INoteVersionRepository versions,
     IMilestoneRepository milestones,
@@ -37,7 +39,7 @@ public sealed class AnalysisReviewService(
 
         if (analysis.Id != command.AnalysisId)
         {
-            throw new ConflictException(ConflictMessages.AnalysisOutdated);
+            throw new ConflictException(ConflictMessages.AnalysisOutdated, ConflictReason.Outdated);
         }
 
         NoteAnalysisContent content = NoteAnalysisContentJson.Deserialize(analysis.Content);
@@ -49,7 +51,7 @@ public sealed class AnalysisReviewService(
         UnverifiedMilestone unverified = content.UnverifiedMilestones[command.UnverifiedIndex];
         if (unverified.PromotedMilestoneId is not null)
         {
-            throw new ConflictException(ConflictMessages.UnverifiedMilestonePromoted);
+            throw new ConflictException(ConflictMessages.UnverifiedMilestonePromoted, ConflictReason.Outdated);
         }
 
         // Create valida os campos; Correct marca como corrigido à mão (mantém o trecho e a página nula)

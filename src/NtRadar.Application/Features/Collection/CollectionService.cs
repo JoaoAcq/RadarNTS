@@ -19,7 +19,8 @@ namespace NtRadar.Application.Features.Collection;
 //
 // Numa versão já gravada, os dados da listagem (data/URL) são validados antes de Revise/SetPdfHash
 // (NoteVersion.EnsureValidPublication), para que nenhuma recusa deixe a entidade rastreada alterada pela metade.
-// Revisão adiada (análise em andamento) conta em Deferred: o Worker força a varredura completa na próxima execução.
+// Revisão adiada (análise em andamento) e, T-305, qualquer gravação de versão conhecida recusada por alteração concorrente
+// (token xmin) contam em Deferred: o Worker força a varredura completa na próxima execução.
 public sealed class CollectionService(
     IEnumerable<INoteSourceScraper> scrapers,
     IPdfDownloader pdfDownloader,
@@ -164,7 +165,11 @@ public sealed class CollectionService(
                 NoteVersion.EnsureValidPublication(publication.PublishedOn, publication.PdfUrl);
                 version.SetPdfHash(pdf.Sha256);
                 UpdateListing(version, publication, listingChanged);
-                await unitOfWork.SaveChangesAsync(cancellationToken);
+                if (!await SaveKnownVersionAsync(publication, tally, cancellationToken))
+                {
+                    return;
+                }
+
                 tally.HashRecorded++;
                 break;
             }
@@ -191,7 +196,11 @@ public sealed class CollectionService(
 
                 version.Revise(pdf.Sha256);
                 UpdateListing(version, publication, listingChanged);
-                await unitOfWork.SaveChangesAsync(cancellationToken);
+                if (!await SaveKnownVersionAsync(publication, tally, cancellationToken))
+                {
+                    return;
+                }
+
                 tally.Revised++;
                 logger.LogInformation(
                     "Fonte {SourceName}: PDF da NT {Number} versão {Version} republicado; marcada para reanálise.",
@@ -207,7 +216,10 @@ public sealed class CollectionService(
                     // Mesmo PDF com outra URL/data: guarda os valores novos para não baixar de novo na próxima execução
                     NoteVersion version = await LoadVersionAsync(known!, cancellationToken);
                     UpdateListing(version, publication, listingChanged);
-                    await unitOfWork.SaveChangesAsync(cancellationToken);
+                    if (!await SaveKnownVersionAsync(publication, tally, cancellationToken))
+                    {
+                        return;
+                    }
                 }
 
                 tally.Unchanged++;
@@ -253,6 +265,30 @@ public sealed class CollectionService(
         {
             tally.NewVersions++;
             logger.LogInformation("Fonte {SourceName}: versão nova {Version} da NT {Number}.", tally.SourceName, version.Version, publication.Number);
+        }
+    }
+
+    // Grava a alteração de uma versão já conhecida (hash, revisão, URL/data). T-305: se a análise ou a revisão humana
+    // gravou a versão entre a leitura e esta gravação (token xmin), a alteração é adiada como a da análise em andamento:
+    // conta em Deferred e o Worker força a varredura completa, que baixa o PDF de novo e refaz a gravação.
+    // Devolve false quando adiou
+    private async Task<bool> SaveKnownVersionAsync(CollectedPublication publication, SourceTally tally, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (ConflictException exception) when (exception.Reason == ConflictReason.ConcurrentChange)
+        {
+            tally.Deferred++;
+            logger.LogInformation(
+                exception,
+                "Fonte {SourceName}: gravação da NT {Number} versão {Version} adiada: a versão foi alterada por outra operação.",
+                tally.SourceName,
+                publication.Number,
+                publication.Version);
+            return false;
         }
     }
 

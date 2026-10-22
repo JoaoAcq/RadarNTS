@@ -59,6 +59,24 @@ public sealed class UnitOfWorkTests : IDisposable
         ConflictException conflict = await Assert.ThrowsAsync<ConflictException>(() => new UnitOfWork(_context).SaveChangesAsync());
 
         Assert.Equal("Já existe uma NT com este número nesta categoria.", conflict.Message);
+        Assert.Equal(ConflictReason.Duplicate, conflict.Reason);
+        Assert.Same(failure, conflict.InnerException);
+        Assert.Empty(_context.ChangeTracker.Entries());
+    }
+
+    // T-305: o token xmin não bateu (outra operação gravou a linha depois da leitura): ConflictException de alteração
+    // concorrente, com o tracker limpo como nas demais falhas
+    [Fact]
+    public async Task SaveChangesAsync_ConcurrencyFailure_ThrowsConcurrentChangeConflictAndClearsTracker()
+    {
+        DbUpdateConcurrencyException failure = new("xmin mudou");
+        _interceptor.FailNextWith(failure);
+        new CategoryRepository(_context).Add(Category.Create("BPE", "BP-e"));
+
+        ConflictException conflict = await Assert.ThrowsAsync<ConflictException>(() => new UnitOfWork(_context).SaveChangesAsync());
+
+        Assert.Equal(ConflictReason.ConcurrentChange, conflict.Reason);
+        Assert.Equal("Os dados foram alterados por outra operação. Recarregue e tente de novo.", conflict.Message);
         Assert.Same(failure, conflict.InnerException);
         Assert.Empty(_context.ChangeTracker.Entries());
     }

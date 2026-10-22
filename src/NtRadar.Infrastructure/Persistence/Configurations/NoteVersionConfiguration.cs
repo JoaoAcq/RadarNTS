@@ -13,6 +13,9 @@ public sealed class NoteVersionConfiguration : IEntityTypeConfiguration<NoteVers
         builder.HasKey(version => version.Id);
         builder.Property(version => version.Id).ValueGeneratedNever();
 
+        // T-305: análise, coleta e revisão humana alteram o estado da mesma versão; a gravação sobre leitura antiga é recusada
+        builder.HasXminConcurrencyToken();
+
         // Version já chega em minúsculas do domínio; nula quando o portal não informa versão
         builder.Property(version => version.Version);
         builder.Property(version => version.PublishedOn).IsRequired();

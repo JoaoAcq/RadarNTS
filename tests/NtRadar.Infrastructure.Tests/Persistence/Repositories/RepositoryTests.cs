@@ -326,25 +326,105 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("{\"headline\":\"Revisada\"}", (await reading.Analyses.SingleAsync(a => a.Id == latest.Id)).Content);
     }
 
-    [Fact]
-    public async Task MilestoneRepository_Remove_DeletesAMilestoneLoadedWithoutTracking()
+    // Marcos gravados com o xmin "do banco" diferente de zero (o PostgreSQL nunca tem xmin 0 numa linha visível);
+    // o InMemory guarda o valor informado na inclusão e confere o token no UPDATE/DELETE, como o WHERE xmin = @original
+    private async Task<(NoteVersion Version, Milestone Replaced, Milestone Kept)> SeedMilestonesWithXminAsync(uint xmin = 5)
     {
         (_, NoteVersion version) = await SeedNoteAsync();
         Milestone replaced = Milestone.Create(version.Id, new DateOnly(2026, 12, 1), MilestoneType.Homologation, "Homologação", "trecho");
         Milestone kept = Milestone.Create(version.Id, new DateOnly(2026, 12, 2), MilestoneType.Production, "Produção", null);
         _context.AddRange(replaced, kept);
+        _context.Entry(replaced).Property("xmin").CurrentValue = xmin;
+        _context.Entry(kept).Property("xmin").CurrentValue = xmin;
         await _context.SaveChangesAsync();
+
+        await using NtRadarDbContext check = NewContext();
+        Assert.Equal(xmin, check.Entry(await check.Milestones.SingleAsync(m => m.Id == replaced.Id)).Property<uint>("xmin").CurrentValue);
+        return (version, replaced, kept);
+    }
+
+    // Revisão da T-305: a reanálise apaga os marcos da IA carregados pelo caminho de alteração (rastreado), que guarda o
+    // xmin lido como valor original; o DELETE casa com a linha e não há conflito falso
+    [Fact]
+    public async Task MilestoneRepository_RemoveAfterListForUpdate_DeletesWithTheStoredXmin()
+    {
+        (NoteVersion version, Milestone replaced, Milestone kept) = await SeedMilestonesWithXminAsync();
 
         await using (NtRadarDbContext editing = NewContext())
         {
             MilestoneRepository repository = new(editing);
-            Milestone loaded = (await repository.ListByVersionsAsync([version.Id])).Single(m => m.Id == replaced.Id);
+            Milestone loaded = (await repository.ListByVersionsForUpdateAsync([version.Id])).Single(m => m.Id == replaced.Id);
+            Assert.Equal(5u, editing.Entry(loaded).Property<uint>("xmin").OriginalValue);
+
             repository.Remove(loaded);
             await new UnitOfWork(editing).SaveChangesAsync();
         }
 
         await using NtRadarDbContext reading = NewContext();
         Assert.Equal(kept.Id, (await reading.Milestones.SingleAsync()).Id);
+    }
+
+    // O perigo que a revisão apontou: um marco lido sem rastreamento não traz o xmin (propriedade de sombra), então o
+    // Remove o anexaria com original 0 e o DELETE ... WHERE xmin = 0 não casaria com nada (conflito falso, sempre)
+    [Fact]
+    public async Task UntrackedMilestone_AttachedForDelete_SendsZeroAsOriginalXminAndConflicts()
+    {
+        (NoteVersion version, Milestone replaced, _) = await SeedMilestonesWithXminAsync();
+
+        await using NtRadarDbContext editing = NewContext();
+        Milestone untracked = (await new MilestoneRepository(editing).ListByVersionsAsync([version.Id])).Single(m => m.Id == replaced.Id);
+        editing.Milestones.Remove(untracked);
+
+        Assert.Equal(0u, editing.Entry(untracked).Property<uint>("xmin").OriginalValue);
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => editing.SaveChangesAsync());
+    }
+
+    // Por isso o repositório recusa apagar um marco que o contexto não rastreia, em vez de gerar o conflito falso
+    [Fact]
+    public async Task MilestoneRepository_Remove_UntrackedMilestone_Throws()
+    {
+        (NoteVersion version, Milestone replaced, _) = await SeedMilestonesWithXminAsync();
+
+        await using NtRadarDbContext editing = NewContext();
+        MilestoneRepository repository = new(editing);
+        Milestone untracked = (await repository.ListByVersionsAsync([version.Id])).Single(m => m.Id == replaced.Id);
+
+        Assert.Throws<InvalidOperationException>(() => repository.Remove(untracked));
+        Assert.Empty(editing.ChangeTracker.Entries());
+    }
+
+    // A leitura do Cronograma continua sem rastreamento
+    [Fact]
+    public async Task MilestoneRepository_ListByVersionsAsync_DoesNotTrack()
+    {
+        (NoteVersion version, _, _) = await SeedMilestonesWithXminAsync();
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal(2, (await new MilestoneRepository(reading).ListByVersionsAsync([version.Id])).Count);
+        Assert.Empty(reading.ChangeTracker.Entries());
+    }
+
+    // Alteração concorrente de verdade: outra operação gravou o marco (xmin mudou, 5 -> 6) depois da leitura rastreada
+    [Fact]
+    public async Task MilestoneRepository_RemoveAfterConcurrentChange_ThrowsConcurrentChangeConflict()
+    {
+        (NoteVersion version, Milestone replaced, _) = await SeedMilestonesWithXminAsync();
+
+        await using NtRadarDbContext editing = NewContext();
+        MilestoneRepository repository = new(editing);
+        Milestone loaded = (await repository.ListByVersionsForUpdateAsync([version.Id])).Single(m => m.Id == replaced.Id);
+        await using (NtRadarDbContext concurrent = NewContext())
+        {
+            Milestone other = await concurrent.Milestones.SingleAsync(m => m.Id == replaced.Id);
+            other.Correct(new DateOnly(2026, 12, 20), MilestoneType.Homologation, "Corrigido em outra aba");
+            concurrent.Entry(other).Property("xmin").CurrentValue = 6u;
+            await concurrent.SaveChangesAsync();
+        }
+
+        repository.Remove(loaded);
+        NtRadar.Application.Common.ConflictException conflict =
+            await Assert.ThrowsAsync<NtRadar.Application.Common.ConflictException>(() => new UnitOfWork(editing).SaveChangesAsync());
+        Assert.Equal(NtRadar.Application.Common.ConflictReason.ConcurrentChange, conflict.Reason);
     }
 
     // ---------- Marcos ----------

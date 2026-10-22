@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using NtRadar.Domain.Entities;
 using Annotation = NtRadar.Domain.Entities.Annotation;
 using NtRadar.Infrastructure.Identity;
@@ -319,6 +320,42 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
     public void Timestamps_HaveNoValueConverter(Type entityType, string propertyName)
     {
         Assert.Null(GetProperty(entityType, propertyName).GetValueConverter());
+    }
+
+    // T-305: concorrência otimista pela coluna de sistema xmin do PostgreSQL (tipo xid), como token de concorrência
+    // gerado pelo banco a cada gravação: a segunda de duas gravações sobre a mesma leitura é recusada
+    [Theory]
+    [InlineData(typeof(Analysis))]
+    [InlineData(typeof(NoteVersion))]
+    [InlineData(typeof(Milestone))]
+    public void ConcurrencyToken_IsTheXminSystemColumn(Type entityType)
+    {
+        IProperty token = Assert.Single(GetEntity(entityType).GetProperties(), property => property.IsConcurrencyToken);
+
+        Assert.True(token.IsShadowProperty());
+        Assert.Equal(typeof(uint), token.ClrType);
+        Assert.Equal("xmin", token.GetColumnName());
+        Assert.Equal("xid", token.GetColumnType());
+        Assert.Equal(ValueGenerated.OnAddOrUpdate, token.ValueGenerated);
+    }
+
+    // Só as três entidades da T-305 têm token (as demais não sofrem gravação concorrente relevante)
+    [Fact]
+    public void ConcurrencyToken_OnlyOnAnalysisNoteVersionAndMilestone()
+    {
+        HashSet<Type> withToken = [.. DomainEntities.Where(type => GetEntity(type).GetProperties().Any(property => property.IsConcurrencyToken))];
+
+        Assert.Equal(new HashSet<Type> { typeof(Analysis), typeof(NoteVersion), typeof(Milestone) }, withToken);
+    }
+
+    // xmin é coluna de sistema: o script das migrations nunca pode tentar criá-la ou apagá-la
+    [Fact]
+    public void MigrationsScript_NeverTouchesTheXminSystemColumn()
+    {
+        string script = _context.GetService<IMigrator>().GenerateScript();
+
+        // xmin: o identificador da coluna, não o nome da migration (AddXminConcurrencyTokens)
+        Assert.DoesNotMatch(new Regex(@"xmin", RegexOptions.IgnoreCase), script);
     }
 
     [Fact]

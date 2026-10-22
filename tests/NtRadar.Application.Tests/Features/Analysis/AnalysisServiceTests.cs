@@ -448,6 +448,36 @@ public sealed class AnalysisServiceTests
         Assert.Equal(1, summary.Failed);
     }
 
+    // T-305: a versão mudou no banco entre a leitura e a gravação do resultado (xmin): conflito de concorrência é
+    // transitório, a versão volta a Pending para nova tentativa e não vira Failed
+    [Fact]
+    public async Task AnalyzePendingAsync_ConcurrentChangeOnSave_ReturnsToPendingInsteadOfFailed()
+    {
+        NoteVersion version = SeedVersion();
+        _store.SaveFailuresAt[2] = new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange);
+
+        AnalysisRunSummary summary = await CreateService().AnalyzePendingAsync(Options);
+
+        Assert.Equal(AnalysisStatus.Pending, version.AnalysisStatus);
+        Assert.Equal(1, version.AnalysisAttempts);
+        Assert.Empty(_store.Analyses);
+        Assert.Equal(1, summary.Retried);
+        Assert.Equal(0, summary.Failed);
+    }
+
+    // T-305: conflito de concorrência na última tentativa permitida também esgota as tentativas (Failed)
+    [Fact]
+    public async Task AnalyzePendingAsync_ConcurrentChangeOnSaveAtLastAttempt_MarksFailed()
+    {
+        NoteVersion version = SeedVersion();
+        _store.SaveFailuresAt[2] = new ConflictException(ConflictMessages.ConcurrentChange, ConflictReason.ConcurrentChange);
+
+        AnalysisRunSummary summary = await CreateService().AnalyzePendingAsync(Options with { MaxAttempts = 1 });
+
+        Assert.Equal(AnalysisStatus.Failed, version.AnalysisStatus);
+        Assert.Equal(1, summary.Failed);
+    }
+
     [Fact]
     public async Task AnalyzePendingAsync_SaveFailureAndFailedReturnToPending_LeavesTheVersionForStuckRecovery()
     {

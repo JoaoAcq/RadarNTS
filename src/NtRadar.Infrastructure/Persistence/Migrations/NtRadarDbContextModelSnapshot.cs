@@ -213,6 +213,12 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("note_version_id");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_analysis");
 
@@ -338,6 +344,12 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("type");
 
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
                     b.HasKey("Id")
                         .HasName("pk_milestone");
 
@@ -395,6 +407,12 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                     b.Property<string>("Version")
                         .HasColumnType("text")
                         .HasColumnName("version");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id")
                         .HasName("pk_note_version");
