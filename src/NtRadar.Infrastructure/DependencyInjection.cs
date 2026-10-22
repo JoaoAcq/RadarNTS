@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NtRadar.Infrastructure.Ai;
 using NtRadar.Infrastructure.Identity;
 using NtRadar.Infrastructure.Pdf;
 using NtRadar.Infrastructure.Persistence;
@@ -26,6 +27,9 @@ public static class DependencyInjection
 
         // Extração do texto do PDF por página (PdfPig), entrada da análise por IA
         services.AddPdfTextExtractor();
+
+        // Análise por IA (D-01: Gemini); sem chave a aplicação sobe e a análise falha só quando usada
+        services.AddNoteAnalyzer(configuration);
 
         return services;
     }
