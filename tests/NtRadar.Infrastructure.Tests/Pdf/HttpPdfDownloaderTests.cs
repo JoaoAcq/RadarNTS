@@ -41,6 +41,47 @@ public sealed class HttpPdfDownloaderTests
         }
     }
 
+    // Corpo que nunca termina: a leitura só sai pelo cancelamento do token
+    private sealed class HangingStream : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override void Flush()
+        {
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
     private static HttpResponseMessage Response(byte[] body, string mediaType, HttpStatusCode status = HttpStatusCode.OK)
     {
         var content = new ByteArrayContent(body);
@@ -140,6 +181,32 @@ public sealed class HttpPdfDownloaderTests
 
         Assert.Equal(PdfBytes, result.Content);
         Assert.Null(result.ContentType);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_BodyNeverFinishes_TimesOut()
+    {
+        // Pendência da T-203: com ResponseHeadersRead o Timeout do HttpClient para nos cabeçalhos;
+        // o downloader aplica o mesmo limite à leitura do corpo
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new HangingStream()) });
+        var downloader = new HttpPdfDownloader(new HttpClient(handler) { Timeout = TimeSpan.FromMilliseconds(200) });
+
+        var download = downloader.DownloadAsync(PdfUrl, CancellationToken.None);
+        var finished = await Task.WhenAny(download, Task.Delay(TimeSpan.FromSeconds(10)));
+
+        Assert.Same(download, finished);
+        await Assert.ThrowsAsync<TimeoutException>(() => download);
+    }
+
+    [Fact]
+    public async Task DownloadAsync_CallerCancellation_IsNotReportedAsTimeout()
+    {
+        var handler = new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new HangingStream()) });
+        var downloader = new HttpPdfDownloader(new HttpClient(handler));
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+
+        // Cancelamento do chamador segue como cancelamento (não vira TimeoutException)
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => downloader.DownloadAsync(PdfUrl, cancellation.Token));
     }
 
     [Fact]

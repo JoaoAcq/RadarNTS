@@ -7,12 +7,12 @@ namespace NtRadar.Application.Features.Collection;
 // - Version comparada sem diferenciar maiúsculas (normalizada para minúsculas, como NoteVersion grava no domínio);
 //   Version nula é um valor válido (igual apenas a outra nula).
 //
-// Fluxo previsto para a T-205 (o hash só existe depois do download):
+// Fluxo usado pela coleta (CollectionService, T-205; o hash só existe depois do download):
 // 1. Carregar do banco as versões conhecidas (KnownNoteVersion) das categorias coletadas.
-// 2. Chamar Classify(publicações, conhecidas): duplicatas do lote são descartadas (fica a primeira) e
-//    cada publicação recebe NewNote, NewVersion ou KnownVersion.
-// 3. Baixar o PDF de todas as classificações devolvidas (as KnownVersion também, para checar revisão)
-//    e chamar Resolve(classificação, pdf.Sha256).
+// 2. Chamar Classify(publicações, conhecidas): duplicatas do lote são reduzidas a uma (fica a de PublishedOn
+//    mais recente, na posição da primeira ocorrência) e cada publicação recebe NewNote, NewVersion ou KnownVersion.
+// 3. Baixar o PDF das novas e das KnownVersion cuja URL/data mudou (ou de todas na varredura completa diária)
+//    e chamar Resolve(classificação, pdf.Sha256); KnownVersion sem download conta como Unchanged.
 // 4. Agir conforme o VersionChange, processando na ordem devolvida:
 //    NewNote -> criar NT + versão; NewVersion -> criar versão na NT existente (ou criada no passo anterior);
 //    Revised -> NoteVersion.Revise (troca o hash e marca para reanálise);
@@ -37,16 +37,30 @@ public static class VersionChangeDetector
             knownNotes.Add(NoteKey.From(version.CategoryCode, version.Number));
         }
 
-        HashSet<VersionKey> seenInBatch = new();
-        List<PublicationClassification> result = new();
-        foreach (CollectedPublication publication in collected)
+        // Mesma versão repetida no lote: fica uma só (a de PublishedOn mais recente; no empate, a primeira),
+        // para não ser registrada duas vezes
+        List<CollectedPublication> batch = collected.ToList();
+        Dictionary<VersionKey, CollectedPublication> newestByKey = new();
+        foreach (CollectedPublication publication in batch)
         {
             VersionKey versionKey = VersionKey.From(publication.CategoryCode, publication.Number, publication.Version);
+            if (!newestByKey.TryGetValue(versionKey, out CollectedPublication? current) || publication.PublishedOn > current.PublishedOn)
+            {
+                newestByKey[versionKey] = publication;
+            }
+        }
+
+        HashSet<VersionKey> seenInBatch = new();
+        List<PublicationClassification> result = new();
+        foreach (CollectedPublication occurrence in batch)
+        {
+            VersionKey versionKey = VersionKey.From(occurrence.CategoryCode, occurrence.Number, occurrence.Version);
             if (!seenInBatch.Add(versionKey))
             {
-                // Mesma versão repetida no lote: descartada para não ser registrada duas vezes
                 continue;
             }
+
+            CollectedPublication publication = newestByKey[versionKey];
 
             if (knownVersions.TryGetValue(versionKey, out KnownNoteVersion? knownVersion))
             {

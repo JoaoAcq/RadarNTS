@@ -86,6 +86,24 @@ public sealed class NoteVersion : Entity
         AnalysisStatus = AnalysisStatus.Pending;
     }
 
+    // Atualiza os dados da listagem do portal (data e URL do PDF), ex.: link trocado ou republicação com o mesmo PDF
+    // Não mexe no hash nem na análise; o coletor (T-205) guarda os valores para só baixar o PDF quando eles mudarem
+    public void UpdatePublication(DateOnly publishedOn, Uri pdfUrl)
+    {
+        EnsureValidPublication(publishedOn, pdfUrl);
+
+        PublishedOn = publishedOn;
+        PdfUrl = pdfUrl;
+    }
+
+    // Valida data e URL da listagem sem alterar nada: o coletor chama antes de Revise/SetPdfHash, para que
+    // um UpdatePublication recusado nunca deixe a versão alterada pela metade
+    public static void EnsureValidPublication(DateOnly publishedOn, Uri pdfUrl)
+    {
+        Guard.NotDefault(publishedOn, "Data de publicação");
+        Guard.AbsoluteUri(pdfUrl, "URL do PDF");
+    }
+
     // Pede nova análise: volta para Pending e liga a flag até a próxima análise concluída
     public void MarkForReanalysis()
     {

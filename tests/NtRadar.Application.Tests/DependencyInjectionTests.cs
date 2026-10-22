@@ -1,12 +1,15 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NtRadar.Application.Features.Categories;
+using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Application.Interfaces;
 using NtRadar.Application.Tests.Fakes;
 
 namespace NtRadar.Application.Tests;
 
-// AddApplication registra os casos de uso da T-104 (os contratos vêm da Infrastructure; aqui, do fake)
+// AddApplication registra os casos de uso (os contratos vêm da Infrastructure; aqui, dos fakes)
 public class DependencyInjectionTests
 {
     [Fact]
@@ -19,6 +22,9 @@ public class DependencyInjectionTests
         services.AddSingleton<INoteVersionRepository>(store);
         services.AddSingleton<IMilestoneRepository>(store);
         services.AddSingleton<IUnitOfWork>(store);
+        services.AddSingleton<IPdfDownloader>(new FakePdfDownloader());
+        services.AddSingleton<INoteSourceScraper>(FakeScraper.Returning("nfe"));
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
 
         services.AddApplication();
 
@@ -27,5 +33,6 @@ public class DependencyInjectionTests
 
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<CategoryService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<TechnicalNoteService>());
+        Assert.IsType<CollectionService>(scope.ServiceProvider.GetRequiredService<ICollectionService>());
     }
 }

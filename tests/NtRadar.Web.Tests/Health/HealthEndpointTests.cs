@@ -1,10 +1,10 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
+using NtRadar.Web.Tests.Support;
 
 namespace NtRadar.Web.Tests.Health;
 
 // Smoke test: a aplicação sobe e o /health responde 200
-public class HealthEndpointTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class HealthEndpointTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
 {
     [Fact]
     public async Task Health_ReturnsOk()

@@ -1,3 +1,4 @@
+using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Interfaces;
 using NtRadar.Domain.Entities;
 
@@ -5,6 +6,7 @@ namespace NtRadar.Application.Tests.Fakes;
 
 // Fake em memória de todos os contratos de persistência da T-104
 // Como no EF, Add só fica pendente até SaveChangesAsync; consultas enxergam apenas o que já foi gravado
+// SaveFailures simula falhas de gravação: como o UnitOfWork real, descarta o que estava pendente e lança a exceção
 internal sealed class InMemoryStore :
     ICategoryRepository,
     ITechnicalNoteRepository,
@@ -24,6 +26,8 @@ internal sealed class InMemoryStore :
 
     public int SaveCount { get; private set; }
 
+    public Queue<Exception> SaveFailures { get; } = new();
+
     // Semeia direto como gravado (sem passar pelo SaveChanges)
     public Category SeedCategory(string code = "NFE", string name = "NF-e/NFC-e")
     {
@@ -34,6 +38,12 @@ internal sealed class InMemoryStore :
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        if (SaveFailures.TryDequeue(out Exception? failure))
+        {
+            _pending.Clear();
+            throw failure;
+        }
+
         foreach (object entity in _pending)
         {
             switch (entity)
@@ -86,6 +96,28 @@ internal sealed class InMemoryStore :
     }
 
     void INoteVersionRepository.Add(NoteVersion version) => _pending.Add(version);
+
+    Task<IReadOnlyList<KnownNoteVersion>> INoteVersionRepository.ListKnownAsync(IReadOnlyCollection<string> categoryCodes, CancellationToken cancellationToken)
+    {
+        List<KnownNoteVersion> known =
+        [
+            .. from version in Versions
+               join note in Notes on version.TechnicalNoteId equals note.Id
+               join category in Categories on note.CategoryId equals category.Id
+               where categoryCodes.Contains(category.Code)
+               select new KnownNoteVersion(
+                   category.Code,
+                   note.Number,
+                   version.Version,
+                   version.PdfSha256,
+                   version.PdfUrl,
+                   version.PublishedOn,
+                   note.Id,
+                   version.Id),
+        ];
+
+        return Task.FromResult<IReadOnlyList<KnownNoteVersion>>(known);
+    }
 
     Task<Milestone?> IMilestoneRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {

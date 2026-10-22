@@ -373,4 +373,44 @@ public class NoteVersionTests
 
         Assert.True(noteVersion.NeedsReanalysis);
     }
+
+    [Fact]
+    public void UpdatePublication_ChangesUrlAndDateWithoutTouchingAnalysis()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+        noteVersion.CompleteAnalysis();
+        Uri movedUrl = new("https://example.com/nova-url.pdf");
+
+        noteVersion.UpdatePublication(new DateOnly(2026, 10, 9), movedUrl);
+
+        // Só os dados da listagem mudam: hash, estado da análise e flag de reanálise ficam como estavam
+        Assert.Equal(new DateOnly(2026, 10, 9), noteVersion.PublishedOn);
+        Assert.Equal(movedUrl, noteVersion.PdfUrl);
+        Assert.Equal(HashA, noteVersion.PdfSha256);
+        Assert.Equal(AnalysisStatus.Completed, noteVersion.AnalysisStatus);
+        Assert.False(noteVersion.NeedsReanalysis);
+    }
+
+    [Fact]
+    public void UpdatePublication_InvalidValues_ThrowWithoutChanging()
+    {
+        NoteVersion noteVersion = Version();
+
+        Assert.Throws<DomainException>(() => noteVersion.UpdatePublication(default, new Uri("https://example.com/x.pdf")));
+        Assert.Throws<DomainException>(() => noteVersion.UpdatePublication(new DateOnly(2026, 10, 9), new Uri("ftp://example.com/x.pdf")));
+
+        Assert.Equal(PublishedOn, noteVersion.PublishedOn);
+        Assert.Equal(PdfUrl, noteVersion.PdfUrl);
+    }
+
+    [Fact]
+    public void EnsureValidPublication_AcceptsValidAndRejectsInvalidValues()
+    {
+        // Validação sem alterar nada, para o coletor checar a listagem antes de Revise/SetPdfHash
+        NoteVersion.EnsureValidPublication(PublishedOn, PdfUrl);
+
+        Assert.Throws<DomainException>(() => NoteVersion.EnsureValidPublication(default, PdfUrl));
+        Assert.Throws<DomainException>(() => NoteVersion.EnsureValidPublication(PublishedOn, new Uri("ftp://example.com/x.pdf")));
+    }
 }

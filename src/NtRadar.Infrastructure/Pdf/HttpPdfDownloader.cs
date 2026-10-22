@@ -32,10 +32,28 @@ public sealed class HttpPdfDownloader(HttpClient httpClient) : IPdfDownloader
         };
     }
 
+    // O Timeout do HttpClient só cobre até os cabeçalhos (ResponseHeadersRead); o mesmo limite é aplicado à operação
+    // inteira, incluindo a leitura do corpo, por um token ligado ao do chamador. O estouro vira TimeoutException;
+    // o cancelamento do chamador segue como OperationCanceledException
     public async Task<DownloadedPdf> DownloadAsync(Uri pdfUrl, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(pdfUrl);
 
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutSource.CancelAfter(httpClient.Timeout);
+
+        try
+        {
+            return await DownloadCoreAsync(pdfUrl, timeoutSource.Token);
+        }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
+        {
+            throw new TimeoutException($"O download de {pdfUrl} excedeu o limite de {httpClient.Timeout}.", exception);
+        }
+    }
+
+    private async Task<DownloadedPdf> DownloadCoreAsync(Uri pdfUrl, CancellationToken cancellationToken)
+    {
         using var response = await httpClient.GetAsync(pdfUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 

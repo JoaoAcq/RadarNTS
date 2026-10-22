@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Domain.Entities;
 using NtRadar.Domain.Enums;
@@ -164,6 +165,32 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal(new[] { first.Id, second.Id }.Order(), versions.Select(v => v.Id).Order());
         Assert.Equal(first.Id, (await new NoteVersionRepository(other).GetByIdAsync(first.Id))?.Id);
         Assert.Null(await new NoteVersionRepository(other).GetByIdAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task NoteVersionRepository_ListKnownAsync_ReturnsSnapshotsOfRequestedCategories()
+    {
+        (TechnicalNote nfeNote, NoteVersion nfeVersion) = await SeedNoteAsync("2026.007", "NFE", "1.00");
+        await SeedNoteAsync("2026.001", "CTE", "1.00");
+
+        await using NtRadarDbContext other = NewContext();
+        IReadOnlyList<KnownNoteVersion> known = await new NoteVersionRepository(other).ListKnownAsync(["NFE"]);
+
+        KnownNoteVersion single = Assert.Single(known);
+        Assert.Equal(
+            new KnownNoteVersion("NFE", "2026.007", "1.00", null, PdfUrl, PublishedOn, nfeNote.Id, nfeVersion.Id),
+            single);
+
+        // Retrato só de leitura: nada fica rastreado no contexto
+        Assert.Empty(other.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task NoteVersionRepository_ListKnownAsync_NoCategories_ReturnsEmpty()
+    {
+        await SeedNoteAsync();
+
+        Assert.Empty(await new NoteVersionRepository(_context).ListKnownAsync([]));
     }
 
     // ---------- Marcos ----------

@@ -21,7 +21,15 @@ public class VersionChangeDetectorTests
 
     private static KnownNoteVersion Known(string number = "2026.007", string? version = "1.10", string category = "NFE", string? sha256 = HashA)
     {
-        return new KnownNoteVersion(category, number, version, sha256);
+        return new KnownNoteVersion(
+            category,
+            number,
+            version,
+            sha256,
+            new Uri("https://example.com/nt.pdf"),
+            new DateOnly(2026, 10, 1),
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7());
     }
 
     private static PublicationClassification ClassifySingle(CollectedPublication publication, params KnownNoteVersion[] known)
@@ -119,6 +127,26 @@ public class VersionChangeDetectorTests
         PublicationClassification single = Assert.Single(result);
         Assert.Same(first, single.Publication);
         Assert.Equal(PublicationKeyStatus.NewNote, single.Status);
+    }
+
+    [Fact]
+    public void Classify_DuplicateKeyInBatch_KeepsMostRecentPublishedOn()
+    {
+        // O portal pode listar a mesma versão duas vezes (ex.: republicada); vale a publicação mais recente,
+        // na posição da primeira ocorrência (que decide quem cria a NT no lote)
+        CollectedPublication older = Publication() with { PublishedOn = new DateOnly(2026, 9, 1) };
+        CollectedPublication other = Publication(number: "2026.099");
+        CollectedPublication newer = Publication(version: "1.10") with
+        {
+            PublishedOn = new DateOnly(2026, 10, 5),
+            PdfUrl = new Uri("https://example.com/nt-corrigida.pdf"),
+        };
+
+        IReadOnlyList<PublicationClassification> result = VersionChangeDetector.Classify([older, other, newer], []);
+
+        Assert.Equal(2, result.Count);
+        Assert.Same(newer, result[0].Publication);
+        Assert.Same(other, result[1].Publication);
     }
 
     [Fact]
