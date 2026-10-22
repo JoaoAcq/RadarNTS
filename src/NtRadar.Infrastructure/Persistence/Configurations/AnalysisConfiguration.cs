@@ -20,10 +20,9 @@ public sealed class AnalysisConfiguration : IEntityTypeConfiguration<Analysis>
 
         builder.Property(analysis => analysis.Impact).IsRequired().HasConversion<int>();
 
-        // timestamptz exige offset zero no Npgsql: normaliza para UTC ao gravar
-        builder.Property(analysis => analysis.GeneratedAt)
-            .IsRequired()
-            .HasConversion(value => value.ToUniversalTime(), value => value);
+        // timestamptz exige offset zero no Npgsql: o domínio já grava em UTC (Analysis.Create)
+        // Sem converter, para o EF traduzir .Date/.Year nas consultas
+        builder.Property(analysis => analysis.GeneratedAt).IsRequired();
 
         // Restrict: uma versão com análises não é apagada por acidente (várias análises por versão: reanálises)
         builder.HasOne<NoteVersion>()

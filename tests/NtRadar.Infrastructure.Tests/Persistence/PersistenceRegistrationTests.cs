@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NtRadar.Application.Interfaces;
 using NtRadar.Infrastructure.Persistence;
+using NtRadar.Infrastructure.Persistence.Repositories;
 
 namespace NtRadar.Infrastructure.Tests.Persistence;
 
@@ -25,6 +27,33 @@ public sealed class PersistenceRegistrationTests
 
         Assert.Equal("Npgsql.EntityFrameworkCore.PostgreSQL", context.Database.ProviderName);
         Assert.Equal("Host=localhost;Database=ntradar_registration_tests", context.Database.GetConnectionString());
+    }
+
+    // T-104: contratos da Application implementados com o NtRadarDbContext do escopo
+    [Theory]
+    [InlineData(typeof(ICategoryRepository), typeof(CategoryRepository))]
+    [InlineData(typeof(ITechnicalNoteRepository), typeof(TechnicalNoteRepository))]
+    [InlineData(typeof(INoteVersionRepository), typeof(NoteVersionRepository))]
+    [InlineData(typeof(IMilestoneRepository), typeof(MilestoneRepository))]
+    [InlineData(typeof(IUnitOfWork), typeof(UnitOfWork))]
+    public void AddInfrastructure_RegistersPersistenceContractsAsScoped(Type contract, Type implementation)
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:Default"] = "Host=localhost;Database=ntradar_registration_tests",
+            })
+            .Build();
+
+        ServiceCollection services = new();
+        services.AddInfrastructure(configuration);
+
+        ServiceDescriptor descriptor = Assert.Single(services, d => d.ServiceType == contract);
+        Assert.Equal(ServiceLifetime.Scoped, descriptor.Lifetime);
+
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope scope = provider.CreateScope();
+        Assert.IsType(implementation, scope.ServiceProvider.GetRequiredService(contract));
     }
 
     [Fact]

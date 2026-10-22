@@ -74,4 +74,17 @@ public class AnalysisTests
     {
         Assert.Throws<DomainException>(() => Analysis.Create(VersionId, "gemini", Json, ImpactLevel.Low, default));
     }
+
+    // T-104 (pendência da T-103): timestamptz exige offset zero no Npgsql; o domínio normaliza para UTC
+    [Fact]
+    public void Create_GeneratedAtWithOffset_IsNormalizedToUtc()
+    {
+        DateTimeOffset local = new(2026, 10, 2, 9, 0, 0, TimeSpan.FromHours(-3));
+
+        Analysis analysis = Analysis.Create(VersionId, "gemini", Json, ImpactLevel.Low, local);
+
+        Assert.Equal(TimeSpan.Zero, analysis.GeneratedAt.Offset);
+        Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), analysis.GeneratedAt);
+        Assert.Equal(local.UtcDateTime, analysis.GeneratedAt.UtcDateTime);
+    }
 }

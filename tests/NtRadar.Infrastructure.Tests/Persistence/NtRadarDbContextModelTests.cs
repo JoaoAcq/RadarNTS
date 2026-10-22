@@ -146,6 +146,25 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
         Assert.True(GetIndex(typeof(Category), nameof(Category.Code)).IsUnique);
     }
 
+    // T-104: as 4 categorias da D-09 entram pela migration (HasData), com Id fixo
+    [Fact]
+    public void Category_SeedsTheFourCategoriesOfD09()
+    {
+        Dictionary<string, string> seeded = GetEntity(typeof(Category)).GetSeedData()
+            .ToDictionary(row => (string)row[nameof(Category.Code)]!, row => (string)row[nameof(Category.Name)]!);
+
+        Assert.Equal(
+            new Dictionary<string, string>
+            {
+                ["NFE"] = "NF-e/NFC-e",
+                ["CTE"] = "CT-e",
+                ["MDFE"] = "MDF-e",
+                ["NFSE"] = "NFS-e Nacional",
+            },
+            seeded);
+        Assert.All(GetEntity(typeof(Category)).GetSeedData(), row => Assert.NotEqual(Guid.Empty, (Guid)row[nameof(Category.Id)]!));
+    }
+
     [Fact]
     public void UserCategory_IsUniquePerUserAndCategory()
     {
@@ -182,6 +201,15 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
     public void Timestamps_AreTimestampWithTimeZone(Type entityType, string propertyName)
     {
         Assert.Equal("timestamp with time zone", GetProperty(entityType, propertyName).GetColumnType());
+    }
+
+    // T-104 (pendência da T-103): sem converter, o EF traduz .Date/.Year nas consultas; o UTC é garantido no domínio
+    [Theory]
+    [InlineData(typeof(Analysis), nameof(Analysis.GeneratedAt))]
+    [InlineData(typeof(Annotation), nameof(Annotation.CreatedAt))]
+    public void Timestamps_HaveNoValueConverter(Type entityType, string propertyName)
+    {
+        Assert.Null(GetProperty(entityType, propertyName).GetValueConverter());
     }
 
     [Fact]

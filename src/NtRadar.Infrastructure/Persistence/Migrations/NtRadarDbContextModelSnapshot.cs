@@ -113,6 +113,32 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_category_code");
 
                     b.ToTable("category", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("019a0000-0000-7000-8000-000000000001"),
+                            Code = "NFE",
+                            Name = "NF-e/NFC-e"
+                        },
+                        new
+                        {
+                            Id = new Guid("019a0000-0000-7000-8000-000000000002"),
+                            Code = "CTE",
+                            Name = "CT-e"
+                        },
+                        new
+                        {
+                            Id = new Guid("019a0000-0000-7000-8000-000000000003"),
+                            Code = "MDFE",
+                            Name = "MDF-e"
+                        },
+                        new
+                        {
+                            Id = new Guid("019a0000-0000-7000-8000-000000000004"),
+                            Code = "NFSE",
+                            Name = "NFS-e Nacional"
+                        });
                 });
 
             modelBuilder.Entity("NtRadar.Domain.Entities.Milestone", b =>

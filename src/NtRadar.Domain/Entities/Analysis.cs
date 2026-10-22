@@ -33,6 +33,7 @@ public sealed class Analysis : Entity
     public DateTimeOffset GeneratedAt { get; private set; }
 
     // generatedAt vem de quem chama (sem relógio no domínio, para ser testável)
+    // Gravado em UTC (offset zero): o timestamptz do PostgreSQL/Npgsql exige isso, sem converter no EF
     public static Analysis Create(Guid noteVersionId, string aiModel, string content, ImpactLevel impact, DateTimeOffset generatedAt)
     {
         return new Analysis(
@@ -40,6 +41,6 @@ public sealed class Analysis : Entity
             Guard.NotBlank(aiModel, "Modelo de IA"),
             Guard.JsonObject(content, "Conteúdo da análise"),
             Guard.Defined(impact, "Impacto"),
-            Guard.NotDefault(generatedAt, "Data de geração"));
+            Guard.NotDefault(generatedAt, "Data de geração").ToUniversalTime());
     }
 }

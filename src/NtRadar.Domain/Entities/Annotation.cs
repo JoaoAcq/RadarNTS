@@ -28,6 +28,7 @@ public sealed class Annotation : Entity
     public DateTimeOffset CreatedAt { get; private set; }
 
     // createdAt vem de quem chama (sem relógio no domínio); o limite vale para o texto já sem espaços nas pontas
+    // Gravado em UTC (offset zero): o timestamptz do PostgreSQL/Npgsql exige isso, sem converter no EF
     public static Annotation Create(Guid trackingId, string text, DateTimeOffset createdAt)
     {
         string validText = Guard.MaxLength(Guard.NotBlank(text, "Texto da anotação"), MaxTextLength, "Texto da anotação");
@@ -35,6 +36,6 @@ public sealed class Annotation : Entity
         return new Annotation(
             Guard.NotEmpty(trackingId, "Acompanhamento"),
             validText,
-            Guard.NotDefault(createdAt, "Data da anotação"));
+            Guard.NotDefault(createdAt, "Data da anotação").ToUniversalTime());
     }
 }

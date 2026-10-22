@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using NtRadar.Application.Interfaces;
+using NtRadar.Infrastructure.Persistence.Repositories;
 
 namespace NtRadar.Infrastructure.Persistence;
 
@@ -21,6 +23,13 @@ public static class PersistenceServiceCollectionExtensions
 
             options.UseNpgsql(connectionString);
         });
+
+        // Contratos da Application (T-104): scoped, compartilhando o DbContext do escopo (circuito do Blazor)
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ITechnicalNoteRepository, TechnicalNoteRepository>();
+        services.AddScoped<INoteVersionRepository, NoteVersionRepository>();
+        services.AddScoped<IMilestoneRepository, MilestoneRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;
     }

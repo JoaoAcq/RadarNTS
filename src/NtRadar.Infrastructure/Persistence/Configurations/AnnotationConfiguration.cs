@@ -15,10 +15,9 @@ public sealed class AnnotationConfiguration : IEntityTypeConfiguration<Annotatio
 
         builder.Property(annotation => annotation.Text).IsRequired().HasMaxLength(Annotation.MaxTextLength);
 
-        // timestamptz exige offset zero no Npgsql: normaliza para UTC ao gravar
-        builder.Property(annotation => annotation.CreatedAt)
-            .IsRequired()
-            .HasConversion(value => value.ToUniversalTime(), value => value);
+        // timestamptz exige offset zero no Npgsql: o domínio já grava em UTC (Annotation.Create)
+        // Sem converter, para o EF traduzir .Date/.Year nas consultas
+        builder.Property(annotation => annotation.CreatedAt).IsRequired();
 
         // Cascade: a anotação pertence ao acompanhamento; sem ele, ela não tem dono
         builder.HasOne<Tracking>()

@@ -62,4 +62,16 @@ public class AnnotationTests
     {
         Assert.Throws<DomainException>(() => Annotation.Create(TrackingId, "Texto", default));
     }
+
+    // T-104 (pendência da T-103): timestamptz exige offset zero no Npgsql; o domínio normaliza para UTC
+    [Fact]
+    public void Create_CreatedAtWithOffset_IsNormalizedToUtc()
+    {
+        DateTimeOffset local = new(2026, 10, 21, 22, 30, 0, TimeSpan.FromHours(-3));
+
+        Annotation annotation = Annotation.Create(TrackingId, "Texto", local);
+
+        Assert.Equal(TimeSpan.Zero, annotation.CreatedAt.Offset);
+        Assert.Equal(new DateTimeOffset(2026, 10, 22, 1, 30, 0, TimeSpan.Zero), annotation.CreatedAt);
+    }
 }
