@@ -10,8 +10,9 @@ namespace NtRadar.Application.Features.TechnicalNotes;
 //
 // Unicidade checada aqui (e não só no banco): o índice único citext e o NULLS NOT DISTINCT só existem no PostgreSQL,
 // e a mensagem ao usuário precisa ser clara. Entre a checagem e a gravação ainda há uma janela de concorrência;
-// nela o índice único do banco recusa a segunda gravação (DbUpdateException).
-// Erros: DomainException para regra violada (inclusive duplicidade); NotFoundException para Id/código inexistente.
+// nela o índice único do banco recusa a segunda gravação e o IUnitOfWork a traduz para ConflictException.
+// Erros: DomainException para regra violada; NotFoundException para Id/código inexistente;
+// ConflictException para duplicidade (na pré-checagem ou, na janela de concorrência, vinda do IUnitOfWork).
 public sealed class TechnicalNoteService(
     ICategoryRepository categories,
     ITechnicalNoteRepository notes,
@@ -39,7 +40,7 @@ public sealed class TechnicalNoteService(
 
         if (await notes.NumberExistsAsync(category.Id, note.Number, cancellationToken))
         {
-            throw new DomainException($"A NT {note.Number} já está cadastrada na categoria {category.Code}.");
+            throw new ConflictException(ConflictMessages.TechnicalNoteNumber);
         }
 
         notes.Add(note);
@@ -62,8 +63,7 @@ public sealed class TechnicalNoteService(
 
         if (existing.Any(other => string.Equals(other.Version, version.Version, StringComparison.Ordinal)))
         {
-            string label = version.Version ?? "sem número";
-            throw new DomainException($"A versão {label} já está cadastrada para a NT {note.Number}.");
+            throw new ConflictException(ConflictMessages.NoteVersion);
         }
 
         versions.Add(version);

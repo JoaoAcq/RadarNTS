@@ -91,10 +91,10 @@ public class TechnicalNoteServiceTests
     {
         await _service.RegisterAsync(RegisterCommand(number: repeated.Trim().ToLowerInvariant()));
 
-        DomainException exception = await Assert.ThrowsAsync<DomainException>(
+        ConflictException exception = await Assert.ThrowsAsync<ConflictException>(
             () => _service.RegisterAsync(RegisterCommand(number: repeated.ToUpperInvariant())));
 
-        Assert.Contains("já está cadastrada", exception.Message);
+        Assert.Equal("Já existe uma NT com este número nesta categoria.", exception.Message);
         Assert.Single(_store.Notes);
         Assert.Single(_store.Versions);
         Assert.Equal(1, _store.SaveCount);
@@ -164,10 +164,10 @@ public class TechnicalNoteServiceTests
     {
         RegisteredTechnicalNote registered = await RegisterNoteAsync(existing);
 
-        DomainException exception = await Assert.ThrowsAsync<DomainException>(() => _service.AddVersionAsync(
+        ConflictException exception = await Assert.ThrowsAsync<ConflictException>(() => _service.AddVersionAsync(
             new AddNoteVersionCommand(registered.TechnicalNoteId, repeated, new DateOnly(2026, 11, 1), PdfUrl)));
 
-        Assert.Contains("já está cadastrada", exception.Message);
+        Assert.Equal("Esta versão já está cadastrada para a NT.", exception.Message);
         Assert.Single(_store.Versions);
         Assert.Equal(1, _store.SaveCount);
     }

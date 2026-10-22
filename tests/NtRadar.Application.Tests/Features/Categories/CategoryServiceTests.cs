@@ -1,3 +1,4 @@
+using NtRadar.Application.Common;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Tests.Fakes;
 using NtRadar.Domain.Common;
@@ -33,10 +34,10 @@ public class CategoryServiceTests
     {
         _store.SeedCategory("NFE", "NF-e/NFC-e");
 
-        DomainException exception = await Assert.ThrowsAsync<DomainException>(
+        ConflictException exception = await Assert.ThrowsAsync<ConflictException>(
             () => _service.RegisterAsync(new RegisterCategoryCommand("nfe", "Outra")));
 
-        Assert.Contains("NFE", exception.Message);
+        Assert.Equal("Já existe uma categoria com este código.", exception.Message);
         Assert.Single(_store.Categories);
         Assert.Equal(0, _store.SaveCount);
     }

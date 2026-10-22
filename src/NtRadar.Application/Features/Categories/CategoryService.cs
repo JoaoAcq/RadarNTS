@@ -1,5 +1,5 @@
+using NtRadar.Application.Common;
 using NtRadar.Application.Interfaces;
-using NtRadar.Domain.Common;
 using NtRadar.Domain.Entities;
 
 namespace NtRadar.Application.Features.Categories;
@@ -17,7 +17,7 @@ public sealed class CategoryService(ICategoryRepository categories, IUnitOfWork 
 
         if (await categories.GetByCodeAsync(category.Code, cancellationToken) is not null)
         {
-            throw new DomainException($"Já existe uma categoria com o código {category.Code}.");
+            throw new ConflictException(ConflictMessages.CategoryCode);
         }
 
         categories.Add(category);

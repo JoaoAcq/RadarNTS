@@ -127,6 +127,25 @@ public sealed class RepositoryTests : IDisposable
         Assert.False(await new TechnicalNoteRepository(_context).NumberExistsAsync(cte.Id, "2026.007"));
     }
 
+    // T-106: em tr-TR "i".ToUpper() vira "İ"; a normalização do valor do cliente precisa ser invariante
+    [Fact]
+    public async Task TechnicalNoteRepository_NumberExistsAsync_IsCultureSafe()
+    {
+        await SeedNoteAsync("NTI 2026.001");
+        Category nfe = await _context.Categories.SingleAsync(c => c.Code == "NFE");
+
+        System.Globalization.CultureInfo original = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("tr-TR");
+        try
+        {
+            Assert.True(await new TechnicalNoteRepository(_context).NumberExistsAsync(nfe.Id, "nti 2026.001"));
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = original;
+        }
+    }
+
     // ---------- Versões ----------
 
     [Fact]
