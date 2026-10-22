@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NtRadar.Application/NtRadar.Application.csproj" />
+    <Project Path="src/NtRadar.Domain/NtRadar.Domain.csproj" />
+    <Project Path="src/NtRadar.Infrastructure/NtRadar.Infrastructure.csproj" />
+    <Project Path="src/NtRadar.Web/NtRadar.Web.csproj" />
+    <Project Path="src/NtRadar.Worker/NtRadar.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NtRadar.Application.Tests/NtRadar.Application.Tests.csproj" />
+    <Project Path="tests/NtRadar.Domain.Tests/NtRadar.Domain.Tests.csproj" />
+    <Project Path="tests/NtRadar.Infrastructure.Tests/NtRadar.Infrastructure.Tests.csproj" />
+    <Project Path="tests/NtRadar.Web.Tests/NtRadar.Web.Tests.csproj" />
+    <Project Path="tests/NtRadar.Worker.Tests/NtRadar.Worker.Tests.csproj" />
+  </Folder>
+</Solution>

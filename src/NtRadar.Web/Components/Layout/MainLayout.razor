@@ -1,0 +1,20 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <nav class="sidebar">
+        <div class="brand">RadarNTS</div>
+        <NavLink class="nav-item" href="" Match="NavLinkMatch.All">Visão geral</NavLink>
+        <NavLink class="nav-item" href="notas">Notas Técnicas</NavLink>
+        <NavLink class="nav-item" href="cronograma">Cronograma</NavLink>
+        <NavLink class="nav-item" href="perfil">Meu perfil</NavLink>
+    </nav>
+    <main class="content">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
+    <span class="dismiss">🗙</span>
+</div>
