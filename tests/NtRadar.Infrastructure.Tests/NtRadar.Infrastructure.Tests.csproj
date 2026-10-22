@@ -22,4 +22,8 @@
     <ProjectReference Include="..\..\src\NtRadar.Infrastructure\NtRadar.Infrastructure.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="Scrapers\Fixtures\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

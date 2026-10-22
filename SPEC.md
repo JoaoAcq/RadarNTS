@@ -97,8 +97,9 @@ IA:       provedor abstraído por INoteAnalyzer, começando por um provedor com 
 ## Decisões em aberto
 - [ ] D-01 Provedor de IA inicial (contexto diz apenas "com camada gratuita"; a referência mostra "IA: gemini").
 - [ ] D-02 URL da página de documentos de cada portal, estrutura da listagem (número, versão, data, link do PDF) e proteções contra coleta.
+  - NF-e/NFC-e (levantado em 21/10/2026): `https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=`; HTML com um `<p>` por NT (`span.tituloConteudo` + link `exibirArquivo.aspx?conteudo=...`); exige cookies (redirect AspxAutoDetectCookieSupport); NT Conjunta numerada como `NTC AAAA.NNN`. Faltam CT-e, MDF-e e NFS-e.
 - [ ] D-03 Biblioteca de extração de texto de PDF.
-- [ ] D-04 Biblioteca de parsing de HTML para os scrapers.
+- [x] D-04 Biblioteca de parsing de HTML para os scrapers: AngleSharp.
 - [ ] D-05 Framework de testes e cobertura mínima (proposta: xUnit, padrão do ecossistema .NET).
 - [ ] D-06 Autenticação de usuários (o modelo tem `usuario`, mas o contexto não define login).
 - [ ] D-07 Frequência de execução do Worker.
