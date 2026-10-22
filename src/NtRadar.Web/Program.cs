@@ -1,17 +1,50 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtRadar.Application;
+using NtRadar.Application.Interfaces;
 using NtRadar.Infrastructure;
+using NtRadar.Web.Authentication;
 using NtRadar.Web.Components;
 using NtRadar.Worker;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Registro de serviços por camada (um método de extensão por camada)
+// A Infrastructure já registra o núcleo do Identity (AddIdentityCore, stores, SignInManager, Data Protection)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddWorker();
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Autenticação por cookie do Identity (T-105, D-06): login e senha; a Web só registra cookies, páginas e o usuário atual
+builder.Services.AddCascadingAuthenticationState();
+builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
+builder.Services.AddScoped<IdentityRedirectManager>();
+
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+    .AddIdentityCookies();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Account/Login";
+    options.LogoutPath = AccountEndpoints.LogoutPath;
+    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.SlidingExpiration = true;
+});
+
+builder.Services.AddAuthorization();
+
+// Mensagens do Identity em português (substitui o describer padrão registrado pelo AddIdentityCore)
+builder.Services.Replace(ServiceDescriptor.Scoped<IdentityErrorDescriber, PortugueseIdentityErrorDescriber>());
+
+// Usuário logado para os casos de uso da Application
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 builder.Services.AddHealthChecks();
 
@@ -25,13 +58,19 @@ if (!app.Environment.IsDevelopment())
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
+// Autenticação antes da autorização, e as duas antes do antiforgery (o token é vinculado ao usuário)
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseAntiforgery();
 
-app.MapHealthChecks("/health");
+// Health check sempre anônimo, mesmo que uma política global de autorização seja adicionada no futuro
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapAccountEndpoints();
 
 app.Run();
 

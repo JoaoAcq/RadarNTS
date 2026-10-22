@@ -1,0 +1,102 @@
+@page "/Account/Login"
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using NtRadar.Infrastructure.Identity
+@using NtRadar.Web.Authentication
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<Login> Logger
+
+<PageTitle>Entrar · RadarNTS</PageTitle>
+
+<section class="auth-card">
+    <h1>Entrar</h1>
+    <p class="auth-lead">Acompanhe as Notas Técnicas e os prazos do seu radar.</p>
+
+    @if (_errorMessage is not null)
+    {
+        <div class="auth-alert" role="alert">@_errorMessage</div>
+    }
+
+    <EditForm Model="Input" method="post" OnValidSubmit="SignInAsync" FormName="login" class="auth-form">
+        <DataAnnotationsValidator />
+
+        <div class="auth-field">
+            <label for="login-email">E-mail</label>
+            <InputText id="login-email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" placeholder="voce@exemplo.com" />
+            <ValidationMessage For="() => Input.Email" />
+        </div>
+
+        <div class="auth-field">
+            <label for="login-password">Senha</label>
+            <InputText id="login-password" type="password" @bind-Value="Input.Password" autocomplete="current-password" aria-required="true" />
+            <ValidationMessage For="() => Input.Password" />
+        </div>
+
+        <label class="auth-check">
+            <InputCheckbox @bind-Value="Input.RememberMe" />
+            Manter conectado neste dispositivo
+        </label>
+
+        <button type="submit" class="auth-submit">Entrar</button>
+    </EditForm>
+
+    <p class="auth-switch">
+        Ainda não tem conta? <a href="@RegisterUrl">Criar conta</a>
+    </p>
+</section>
+
+@code {
+    private string? _errorMessage;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    // Repassa o destino ao cadastro só se for local
+    private string RegisterUrl => LocalReturnUrl.IsLocal(ReturnUrl)
+        ? $"Account/Register?ReturnUrl={Uri.EscapeDataString(ReturnUrl!)}"
+        : "Account/Register";
+
+    protected override void OnInitialized() => Input ??= new();
+
+    private async Task SignInAsync()
+    {
+        // O nome de usuário é o próprio e-mail; falhas contam para o bloqueio (5 tentativas, 5 minutos)
+        var result = await SignInManager.PasswordSignInAsync(
+            Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            RedirectManager.RedirectTo(ReturnUrl);
+            return;
+        }
+
+        if (result.IsLockedOut)
+        {
+            Logger.LogWarning("Conta bloqueada por excesso de tentativas de login.");
+            _errorMessage = "Conta bloqueada temporariamente por excesso de tentativas. Tente novamente em alguns minutos.";
+            return;
+        }
+
+        // Mesma mensagem para e-mail inexistente e senha errada: não revela quais contas existem
+        _errorMessage = result.IsNotAllowed
+            ? "O login desta conta não está liberado."
+            : "E-mail ou senha inválidos.";
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Informe o e-mail.")]
+        [EmailAddress(ErrorMessage = "Informe um e-mail válido.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Informe a senha.")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; }
+    }
+}

@@ -1,0 +1,14 @@
+@page "/perfil"
+@using System.Security.Claims
+@attribute [Authorize]
+
+<PageTitle>Meu perfil · RadarNTS</PageTitle>
+
+<h1>Meu perfil</h1>
+
+<AuthorizeView>
+    <p>Conectado como <strong>@(context.User.FindFirstValue(ClaimTypes.Email) ?? context.User.Identity?.Name)</strong>.</p>
+</AuthorizeView>
+
+@* As preferências de categorias e o acompanhamento de Notas Técnicas chegam na Fase 4 *@
+<p class="muted">Em breve: escolha das categorias acompanhadas e preferências de alerta.</p>

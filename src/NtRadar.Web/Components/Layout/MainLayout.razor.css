@@ -56,3 +56,41 @@
     flex: 1;
     padding: 2rem;
 }
+
+/* Área do usuário no rodapé do menu */
+.user-area {
+    margin-top: auto;
+    padding-top: 1rem;
+    border-top: 1px solid rgba(207, 227, 238, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.user-email {
+    font-size: 0.85rem;
+    color: #cfe3ee;
+    overflow-wrap: anywhere;
+}
+
+.logout-form {
+    margin: 0;
+}
+
+.user-action {
+    display: block;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #3d8ea3;
+    border-radius: 6px;
+    background: transparent;
+    color: #fff;
+    font: inherit;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.user-action:hover {
+    background: #134e5e;
+}
