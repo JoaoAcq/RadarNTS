@@ -1,11 +1,16 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NtRadar.Domain.Entities;
+using NtRadar.Infrastructure.Identity;
 
 namespace NtRadar.Infrastructure.Persistence;
 
 // Contexto do EF Core do RadarNTS; tabelas e colunas em snake_case (inglês), uma configuração por entidade
-public sealed class NtRadarDbContext(DbContextOptions<NtRadarDbContext> options) : DbContext(options)
+// Deriva do IdentityDbContext (T-105): usuários e papéis do ASP.NET Core Identity ficam no mesmo banco e nas mesmas migrations
+public sealed class NtRadarDbContext(DbContextOptions<NtRadarDbContext> options)
+    : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<Category> Categories => Set<Category>();
 
@@ -23,8 +28,18 @@ public sealed class NtRadarDbContext(DbContextOptions<NtRadarDbContext> options)
 
     public DbSet<Annotation> Annotations => Set<Annotation>();
 
+    // Versão do esquema do Identity fixa: sem isso ela viria das IdentityOptions do container,
+    // e o modelo de design (dotnet-ef, sem container) poderia divergir do modelo em execução.
+    // Version1: sem a tabela de passkeys (fora do escopo; login social é a F-001)
+    protected override Version SchemaVersion => IdentitySchemaVersions.Version1;
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Mapeamento padrão do Identity primeiro; os nomes snake_case abaixo sobrescrevem AspNetUsers, UserNameIndex etc.
+        base.OnModelCreating(modelBuilder);
+
+        MapIdentityTables(modelBuilder);
+
         // citext: número da NT único sem diferenciar maiúsculas (índice único comum sobre a coluna citext)
         modelBuilder.HasPostgresExtension("citext");
 
@@ -33,7 +48,22 @@ public sealed class NtRadarDbContext(DbContextOptions<NtRadarDbContext> options)
         ApplySnakeCaseNames(modelBuilder.Model);
     }
 
-    // Colunas, chaves, FKs e índices em snake_case; os nomes das tabelas ficam explícitos em cada configuração
+    // Tabelas do Identity em snake_case com prefixo app_ ("user" é palavra reservada no PostgreSQL)
+    private static void MapIdentityTables(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<ApplicationUser>().ToTable("app_user");
+
+        // E-mail único também no banco: RequireUniqueEmail só é verificado pelo UserManager (dois cadastros simultâneos passariam)
+        modelBuilder.Entity<ApplicationUser>().HasIndex(user => user.NormalizedEmail).IsUnique();
+        modelBuilder.Entity<IdentityRole<Guid>>().ToTable("app_role");
+        modelBuilder.Entity<IdentityUserRole<Guid>>().ToTable("app_user_role");
+        modelBuilder.Entity<IdentityUserClaim<Guid>>().ToTable("app_user_claim");
+        modelBuilder.Entity<IdentityUserLogin<Guid>>().ToTable("app_user_login");
+        modelBuilder.Entity<IdentityUserToken<Guid>>().ToTable("app_user_token");
+        modelBuilder.Entity<IdentityRoleClaim<Guid>>().ToTable("app_role_claim");
+    }
+
+    // Colunas, chaves, FKs e índices em snake_case (domínio e Identity); os nomes das tabelas ficam explícitos em cada configuração
     private static void ApplySnakeCaseNames(IMutableModel model)
     {
         foreach (IMutableEntityType entity in model.GetEntityTypes())

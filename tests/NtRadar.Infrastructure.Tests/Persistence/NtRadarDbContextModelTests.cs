@@ -1,9 +1,11 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NtRadar.Domain.Entities;
 using Annotation = NtRadar.Domain.Entities.Annotation;
+using NtRadar.Infrastructure.Identity;
 using NtRadar.Infrastructure.Persistence;
 
 namespace NtRadar.Infrastructure.Tests.Persistence;
@@ -49,10 +51,109 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
         Assert.Equal(expectedTable, entity.GetTableName());
     }
 
+    // Entidades do domínio (T-101); a contagem total não é fixa porque o Identity acrescenta as suas tabelas (T-105)
+    private static readonly Type[] DomainEntities =
+    [
+        typeof(Category), typeof(TechnicalNote), typeof(NoteVersion), typeof(Analysis),
+        typeof(Milestone), typeof(UserCategory), typeof(Tracking), typeof(Annotation),
+    ];
+
     [Fact]
     public void Model_MapsAllDomainEntities()
     {
-        Assert.Equal(8, _model.GetEntityTypes().Count());
+        Assert.All(DomainEntities, type => Assert.NotNull(_model.FindEntityType(type)));
+    }
+
+    // T-105: tabelas do ASP.NET Core Identity no mesmo banco, em snake_case com prefixo app_ ("user" é reservado no PostgreSQL)
+    [Theory]
+    [InlineData(typeof(ApplicationUser), "app_user")]
+    [InlineData(typeof(IdentityRole<Guid>), "app_role")]
+    [InlineData(typeof(IdentityUserRole<Guid>), "app_user_role")]
+    [InlineData(typeof(IdentityUserClaim<Guid>), "app_user_claim")]
+    [InlineData(typeof(IdentityUserLogin<Guid>), "app_user_login")]
+    [InlineData(typeof(IdentityUserToken<Guid>), "app_user_token")]
+    [InlineData(typeof(IdentityRoleClaim<Guid>), "app_role_claim")]
+    public void IdentityEntity_IsMappedToSnakeCaseTable(Type entityType, string expectedTable)
+    {
+        Assert.Equal(expectedTable, GetEntity(entityType).GetTableName());
+    }
+
+    [Fact]
+    public void Model_HasOnlyDomainAndIdentityTables()
+    {
+        string[] expected =
+        [
+            "analysis", "annotation", "app_role", "app_role_claim", "app_user", "app_user_claim",
+            "app_user_login", "app_user_role", "app_user_token", "category", "milestone",
+            "note_version", "technical_note", "tracking", "user_category",
+        ];
+
+        Assert.Equal(expected, _model.GetEntityTypes().Select(entity => entity.GetTableName()!).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(typeof(ApplicationUser))]
+    [InlineData(typeof(IdentityRole<Guid>))]
+    public void IdentityUserAndRole_HaveGuidKey(Type entityType)
+    {
+        IProperty id = Assert.Single(GetEntity(entityType).FindPrimaryKey()!.Properties);
+
+        Assert.Equal("id", id.GetColumnName());
+        Assert.Equal(typeof(Guid), id.ClrType);
+        Assert.Equal("uuid", id.GetColumnType());
+    }
+
+    [Theory]
+    [InlineData(typeof(ApplicationUser), nameof(ApplicationUser.NormalizedUserName), "normalized_user_name")]
+    [InlineData(typeof(ApplicationUser), nameof(ApplicationUser.PasswordHash), "password_hash")]
+    [InlineData(typeof(ApplicationUser), nameof(ApplicationUser.TwoFactorEnabled), "two_factor_enabled")]
+    [InlineData(typeof(IdentityUserLogin<Guid>), nameof(IdentityUserLogin<Guid>.LoginProvider), "login_provider")]
+    public void IdentityProperty_IsMappedToSnakeCaseColumn(Type entityType, string propertyName, string expectedColumn)
+    {
+        Assert.Equal(expectedColumn, GetProperty(entityType, propertyName).GetColumnName());
+    }
+
+    // Chaves, FKs e índices do Identity também passam pela rotina de nomes (sem AspNetUsers/UserNameIndex/PK_...)
+    [Fact]
+    public void AllConstraintsAndIndexes_AreSnakeCaseWithPrefix()
+    {
+        foreach (IEntityType entity in _model.GetEntityTypes())
+        {
+            foreach (IKey key in entity.GetKeys())
+            {
+                Assert.Matches(ConstraintName(), key.GetName()!);
+            }
+
+            foreach (IForeignKey foreignKey in entity.GetForeignKeys())
+            {
+                Assert.Matches(ConstraintName(), foreignKey.GetConstraintName()!);
+            }
+
+            foreach (IIndex index in entity.GetIndexes())
+            {
+                Assert.Matches(ConstraintName(), index.GetDatabaseName()!);
+            }
+        }
+    }
+
+    [Fact]
+    public void IdentityUser_HasSnakeCaseUniqueUserNameIndex()
+    {
+        IIndex index = GetIndex(typeof(ApplicationUser), nameof(ApplicationUser.NormalizedUserName));
+
+        Assert.True(index.IsUnique);
+        Assert.Equal("ix_app_user_normalized_user_name", index.GetDatabaseName());
+        Assert.Equal("pk_app_user", GetEntity(typeof(ApplicationUser)).FindPrimaryKey()!.GetName());
+    }
+
+    // Review da T-105: RequireUniqueEmail só é checado pelo UserManager; o índice único garante no banco (cadastros simultâneos)
+    [Fact]
+    public void IdentityUser_HasSnakeCaseUniqueEmailIndex()
+    {
+        IIndex index = GetIndex(typeof(ApplicationUser), nameof(ApplicationUser.NormalizedEmail));
+
+        Assert.True(index.IsUnique);
+        Assert.Equal("ix_app_user_normalized_email", index.GetDatabaseName());
     }
 
     [Fact]
@@ -108,7 +209,8 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
     [Fact]
     public void Id_IsGeneratedByTheDomain()
     {
-        foreach (IEntityType entity in _model.GetEntityTypes())
+        // Só as entidades do domínio: as do Identity têm chaves compostas ou geradas pelo próprio Identity
+        foreach (IEntityType entity in DomainEntities.Select(GetEntity))
         {
             IKey primaryKey = entity.FindPrimaryKey()!;
             IProperty id = Assert.Single(primaryKey.Properties);
@@ -185,6 +287,9 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
     [InlineData(typeof(Tracking), nameof(Tracking.TechnicalNoteId), typeof(TechnicalNote), DeleteBehavior.Restrict)]
     [InlineData(typeof(UserCategory), nameof(UserCategory.CategoryId), typeof(Category), DeleteBehavior.Cascade)]
     [InlineData(typeof(Annotation), nameof(Annotation.TrackingId), typeof(Tracking), DeleteBehavior.Cascade)]
+    // T-105: dados por usuário; excluir o usuário (ex.: pedido de exclusão de conta) remove Perfil, acompanhamentos e anotações
+    [InlineData(typeof(UserCategory), nameof(UserCategory.UserId), typeof(ApplicationUser), DeleteBehavior.Cascade)]
+    [InlineData(typeof(Tracking), nameof(Tracking.UserId), typeof(ApplicationUser), DeleteBehavior.Cascade)]
     public void ForeignKey_HasExpectedDeleteBehavior(Type dependent, string foreignKeyProperty, Type principal, DeleteBehavior expected)
     {
         IForeignKey foreignKey = Assert.Single(
@@ -245,4 +350,7 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
 
     [GeneratedRegex("^[a-z][a-z0-9_]*$")]
     private static partial Regex SnakeCase();
+
+    [GeneratedRegex("^(pk|ak|fk|ix)_[a-z0-9_]+$")]
+    private static partial Regex ConstraintName();
 }
