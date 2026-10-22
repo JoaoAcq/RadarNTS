@@ -1,0 +1,64 @@
+@* Superfície padrão de conteúdo. Cabeçalho (eyebrow, título e ações) só aparece se houver título.
+   Interactive: sobe 2 px e ganha sombra no hover (para cards clicáveis). *@
+
+<section @attributes="Attributes" class="@CssClass">
+    @if (Title is not null)
+    {
+        <header class="card__header">
+            <div class="card__heading">
+                @if (Eyebrow is not null)
+                {
+                    <p class="card__eyebrow">@Eyebrow</p>
+                }
+                @switch (HeadingLevel)
+                {
+                    case 2: <h2 class="card__title">@Title</h2> break;
+                    case 3: <h3 class="card__title">@Title</h3> break;
+                    case 4: <h4 class="card__title">@Title</h4> break;
+                    case 5: <h5 class="card__title">@Title</h5> break;
+                    default: <h6 class="card__title">@Title</h6> break;
+                }
+            </div>
+            @if (Actions is not null)
+            {
+                <div class="card__actions">@Actions</div>
+            }
+        </header>
+    }
+    <div class="card__body">@ChildContent</div>
+</section>
+
+@code {
+    [Parameter]
+    public string? Eyebrow { get; set; }
+
+    [Parameter]
+    public string? Title { get; set; }
+
+    // Nível do título (h2 a h6) conforme a hierarquia da página; o h1 é do PageHeader
+    [Parameter]
+    public int HeadingLevel { get; set; } = 3;
+
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter]
+    public bool Interactive { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        // h1 é exclusivo do PageHeader; não existe h7
+        ArgumentOutOfRangeException.ThrowIfLessThan(HeadingLevel, 2, nameof(HeadingLevel));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(HeadingLevel, 6, nameof(HeadingLevel));
+    }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(Css.Join("card", Interactive ? "card--interactive" : null), AdditionalAttributes);
+}

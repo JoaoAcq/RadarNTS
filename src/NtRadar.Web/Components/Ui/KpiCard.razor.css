@@ -1,0 +1,98 @@
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+    color: var(--color-text);
+    text-decoration: none;
+    container-type: inline-size;
+}
+
+.kpi-card--highlight {
+    border-color: transparent;
+    background: var(--color-primary-soft);
+}
+
+.kpi-card--dark {
+    border-color: transparent;
+    border-radius: var(--radius-xl);
+    background: var(--color-nav-bg);
+    color: var(--color-nav-text);
+}
+
+.kpi-card--link {
+    transition: transform var(--duration-fast) var(--ease-out),
+                box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.kpi-card--link:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+    color: var(--color-text);
+}
+
+.kpi-card--dark.kpi-card--link:hover {
+    color: var(--color-nav-text);
+}
+
+.kpi-card__top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.kpi-card__label {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.kpi-card--dark .kpi-card__label,
+.kpi-card--dark .kpi-card__hint {
+    color: var(--color-nav-text-muted);
+}
+
+.kpi-card__icon {
+    display: inline-flex;
+    padding: var(--space-2);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-muted);
+    color: var(--color-primary);
+}
+
+.kpi-card--highlight .kpi-card__icon {
+    background: var(--color-surface);
+}
+
+/* No KPI escuro o ícone usa o ciano do radar (fundo é sempre azul-noite) */
+.kpi-card--dark .kpi-card__icon {
+    background: var(--color-nav-hover-bg);
+    color: var(--color-nav-accent);
+}
+
+.kpi-card__value {
+    margin: 0;
+    font-size: var(--text-kpi);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.02em;
+}
+
+.kpi-card__hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+/* Card estreito (ex.: 2 KPIs por linha no celular): sem ícone e valor menor */
+@container (max-width: 180px) {
+    .kpi-card__value { font-size: 1.75rem; }
+    .kpi-card__icon { display: none; }
+}

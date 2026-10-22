@@ -6,6 +6,8 @@ using NtRadar.Application.Interfaces;
 using NtRadar.Infrastructure;
 using NtRadar.Web.Authentication;
 using NtRadar.Web.Components;
+using NtRadar.Web.Hosting;
+using NtRadar.Web.Presentation;
 using NtRadar.Worker;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -48,6 +50,20 @@ builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
 builder.Services.AddHealthChecks();
 
+// Apresentação (T-400): contagem regressiva dos marcos pelo relógio injetável
+builder.Services.TryAddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<Countdown>();
+
+// Interface só em português do Brasil: datas, números e mensagens em pt-BR independentemente do navegador
+const string PortugueseCulture = "pt-BR";
+builder.Services.Configure<RequestLocalizationOptions>(options =>
+{
+    options.SetDefaultCulture(PortugueseCulture)
+        .AddSupportedCultures(PortugueseCulture)
+        .AddSupportedUICultures(PortugueseCulture);
+    options.RequestCultureProviders.Clear();
+});
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
@@ -56,7 +72,13 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+// Arquivo estático ausente (ex.: fonte não adicionada): 404 simples, sem renderizar a página NotFound
+app.UsePlainNotFoundForStaticAssets();
 app.UseHttpsRedirection();
+app.UseRequestLocalization();
+
+// Guia de estilo /_ui e afins: 404 fora de Development
+app.UseDevelopmentOnlyPages();
 
 // Autenticação antes da autorização, e as duas antes do antiforgery (o token é vinculado ao usuário)
 app.UseAuthentication();

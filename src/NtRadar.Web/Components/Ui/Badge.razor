@@ -1,0 +1,39 @@
+@using NtRadar.Web.Presentation
+@* Selo de estado (impacto, análise, marco, prazo). Sempre ícone + texto: a cor nunca carrega a informação sozinha.
+   Pode receber um DisplayLabel pronto (Label) ou Text/Icon/Tone separados; um parâmetro explícito
+   sempre vence o valor equivalente do Label (ex.: Label de impacto com Tone sobrescrito). *@
+
+<span @attributes="Attributes" class="@CssClass">
+    <Icon Name="@EffectiveIcon" Size="14" />
+    <span class="badge__text">@if (ChildContent is not null) { @ChildContent } else { @EffectiveText }</span>
+</span>
+
+@code {
+    [Parameter]
+    public DisplayLabel? Label { get; set; }
+
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public Tone? Tone { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string EffectiveText => Text ?? Label?.Text ?? "";
+
+    private string EffectiveIcon => Icon ?? Label?.Icon ?? "info";
+
+    private Tone EffectiveTone => Tone ?? Label?.Tone ?? Presentation.Tone.Neutral;
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(Css.Join("badge", Css.ToneModifier("badge", EffectiveTone)), AdditionalAttributes);
+}

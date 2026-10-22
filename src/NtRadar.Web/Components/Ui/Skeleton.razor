@@ -1,0 +1,42 @@
+@* Marcador de carregamento com o formato do conteúdo final. É decorativo (aria-hidden):
+   quem o usa marca a região com aria-busy="true" enquanto o streaming não termina. *@
+
+<div @attributes="Attributes" class="@CssClass" aria-hidden="true">
+    @for (int line = 0; line < LineCount; line++)
+    {
+        <span class="skeleton skeleton--@Variant.ToString().ToLowerInvariant()" style="@StyleFor(line)"></span>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public SkeletonVariant Variant { get; set; } = SkeletonVariant.Text;
+
+    // Só para Text
+    [Parameter]
+    public int Lines { get; set; } = 1;
+
+    // Valores CSS (ex.: "100%", "120px", "var(--space-8)")
+    [Parameter]
+    public string? Width { get; set; }
+
+    [Parameter]
+    public string? Height { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private int LineCount => Variant == SkeletonVariant.Text ? Math.Max(1, Lines) : 1;
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass("skeleton-group", AdditionalAttributes);
+
+    private string? StyleFor(int line)
+    {
+        // Em várias linhas de texto, a última fica com 60% para parecer um parágrafo
+        string? width = Width ?? (Variant == SkeletonVariant.Text && LineCount > 1 && line == LineCount - 1 ? "60%" : null);
+        string style = Css.Join(width is null ? null : $"width: {width};", Height is null ? null : $"height: {Height};");
+        return style.Length == 0 ? null : style;
+    }
+}

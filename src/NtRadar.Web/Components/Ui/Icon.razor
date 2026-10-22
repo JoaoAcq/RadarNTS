@@ -1,0 +1,49 @@
+@* Ícone Lucide em SVG inline (sem fonte de ícones e sem JS). Decorativo por padrão (aria-hidden);
+   com Title vira imagem com nome acessível. Nome desconhecido não renderiza nada. *@
+
+@if (Icons.TryGet(Name, out string content))
+{
+    @if (string.IsNullOrWhiteSpace(Title))
+    {
+        <svg @attributes="Attributes" class="@CssClass" xmlns="http://www.w3.org/2000/svg"
+             width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="@StrokeWidthText" stroke-linecap="round" stroke-linejoin="round"
+             aria-hidden="true" focusable="false">@((MarkupString)content)</svg>
+    }
+    else
+    {
+        <svg @attributes="Attributes" class="@CssClass" xmlns="http://www.w3.org/2000/svg"
+             width="@Size" height="@Size" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="@StrokeWidthText" stroke-linecap="round" stroke-linejoin="round"
+             role="img" aria-label="@Title" focusable="false"><title>@Title</title>@((MarkupString)content)</svg>
+    }
+}
+
+@code {
+    // Nome do ícone em kebab-case, como no Lucide (ex.: "calendar", "circle-check")
+    [Parameter, EditorRequired]
+    public string Name { get; set; } = "";
+
+    // Largura e altura em px
+    [Parameter]
+    public int Size { get; set; } = 20;
+
+    [Parameter]
+    public double StrokeWidth { get; set; } = 2;
+
+    // Nome acessível; sem ele o ícone é só decoração
+    [Parameter]
+    public string? Title { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(Css.Join("icon", Class), AdditionalAttributes);
+
+    private string StrokeWidthText => StrokeWidth.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}

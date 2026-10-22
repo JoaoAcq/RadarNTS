@@ -1,0 +1,57 @@
+@* Etiqueta curta (categoria, filtro). Três formas:
+   - com Href: link (filtros por URL, SSR), aria-current quando selecionado;
+   - com OnClick: botão alternável (ilhas interativas), aria-pressed;
+   - sem nenhum dos dois: texto estático. *@
+
+@if (Href is not null)
+{
+    <a @attributes="Attributes" class="@CssClass" href="@Href" aria-current="@(Selected ? "true" : null)">@Content</a>
+}
+else if (OnClick.HasDelegate)
+{
+    <button @attributes="Attributes" type="button" class="@CssClass" aria-pressed="@(Selected ? "true" : "false")"
+            @onclick="OnClick">@Content</button>
+}
+else
+{
+    <span @attributes="Attributes" class="@CssClass">@Content</span>
+}
+
+@code {
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public bool Selected { get; set; }
+
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(Css.Join("chip", Selected ? "chip--selected" : null), AdditionalAttributes);
+
+    private RenderFragment Content => @<text>
+        @if (Selected)
+        {
+            <Icon Name="check" Size="14" />
+        }
+        else if (Icon is not null)
+        {
+            <Icon Name="@Icon" Size="14" />
+        }
+        @if (ChildContent is not null) { @ChildContent } else { @Text }
+    </text>;
+}

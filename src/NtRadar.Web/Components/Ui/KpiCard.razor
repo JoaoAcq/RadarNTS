@@ -1,0 +1,56 @@
+@* Indicador numérico. O valor usa algarismos tabulares para não "pular" quando muda.
+   Com Href o card inteiro vira link (KPIs clicáveis do Cronograma). *@
+
+@if (Href is not null)
+{
+    <a @attributes="Attributes" class="@CssClass" href="@Href">@Content</a>
+}
+else
+{
+    <div @attributes="Attributes" class="@CssClass">@Content</div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    // Já formatado (ex.: "12", "3,5 mil")
+    [Parameter, EditorRequired]
+    public string Value { get; set; } = "";
+
+    [Parameter]
+    public string? Hint { get; set; }
+
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public KpiVariant Variant { get; set; } = KpiVariant.Default;
+
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(
+        Css.Join("kpi-card", $"kpi-card--{Variant.ToString().ToLowerInvariant()}", Href is not null ? "kpi-card--link" : null),
+        AdditionalAttributes);
+
+    private RenderFragment Content => @<text>
+        <div class="kpi-card__top">
+            <p class="kpi-card__label">@Label</p>
+            @if (Icon is not null)
+            {
+                <span class="kpi-card__icon"><Icon Name="@Icon" Size="20" /></span>
+            }
+        </div>
+        <p class="kpi-card__value tabular-nums">@Value</p>
+        @if (Hint is not null)
+        {
+            <p class="kpi-card__hint">@Hint</p>
+        }
+    </text>;
+}

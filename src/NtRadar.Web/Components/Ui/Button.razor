@@ -1,0 +1,82 @@
+@* Botão do design system. Com Href vira link (<a>) com a mesma aparência; desabilitado, o link perde o href
+   (deixa de navegar) e recebe role="link" + aria-disabled para continuar sendo anunciado como link.
+   Loading desabilita, mostra o indicador e marca aria-busy; o texto continua visível para leitores de tela. *@
+
+@if (Href is not null)
+{
+    <a @attributes="Attributes" class="@CssClass" href="@(IsInactive ? null : Href)"
+       role="@(IsInactive ? "link" : null)" aria-disabled="@(IsInactive ? "true" : null)"
+       aria-busy="@(Loading ? "true" : null)">@Content</a>
+}
+else
+{
+    <button @attributes="Attributes" type="@Type" class="@CssClass" disabled="@IsInactive"
+            aria-busy="@(Loading ? "true" : null)" @onclick="HandleClickAsync">@Content</button>
+}
+
+@code {
+    [Parameter]
+    public ButtonVariant Variant { get; set; } = ButtonVariant.Primary;
+
+    [Parameter]
+    public ButtonSize Size { get; set; } = ButtonSize.Md;
+
+    // "button" por padrão para não enviar formulários sem querer; use "submit" nos formulários
+    [Parameter]
+    public string Type { get; set; } = "button";
+
+    [Parameter]
+    public string? Href { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    [Parameter]
+    public bool Loading { get; set; }
+
+    // Ocupa a largura toda só no celular (< 640 px), como a ação principal do PageHeader
+    [Parameter]
+    public bool Block { get; set; }
+
+    // Ícone Lucide antes do texto
+    [Parameter]
+    public string? Icon { get; set; }
+
+    [Parameter]
+    public EventCallback<MouseEventArgs> OnClick { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private bool IsInactive => Disabled || Loading;
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(
+        Css.Join(
+            "btn",
+            $"btn--{Variant.ToString().ToLowerInvariant()}",
+            $"btn--{Size.ToString().ToLowerInvariant()}",
+            Block ? "btn--block" : null,
+            Loading ? "is-loading" : null),
+        AdditionalAttributes);
+
+    private RenderFragment Content => @<text>
+        @if (Loading)
+        {
+            <Icon Name="loader-circle" Class="btn__spinner" Size="18" />
+        }
+        else if (Icon is not null)
+        {
+            <Icon Name="@Icon" Size="18" />
+        }
+        <span class="btn__label">@ChildContent</span>
+    </text>;
+
+    // Proteção extra: o navegador não dispara click em botão desabilitado, mas o circuito pode receber eventos atrasados
+    private Task HandleClickAsync(MouseEventArgs args) =>
+        IsInactive ? Task.CompletedTask : OnClick.InvokeAsync(args);
+}

@@ -1,0 +1,51 @@
+.page-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-bottom: var(--space-8);
+}
+
+@media (min-width: 640px) {
+    .page-header {
+        flex-direction: row;
+        align-items: flex-end;
+        justify-content: space-between;
+    }
+}
+
+.page-header__text {
+    min-width: 0;
+}
+
+.page-header__eyebrow {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-eyebrow);
+    font-weight: 700;
+    letter-spacing: var(--tracking-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-primary);
+}
+
+.page-header__title {
+    font-size: var(--text-display);
+    font-weight: 700;
+}
+
+.page-header__subtitle {
+    max-width: 65ch;
+    margin: var(--space-2) 0 0;
+    color: var(--color-text-muted);
+}
+
+.page-header__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+/* No celular as ações ocupam a largura toda */
+@media (max-width: 639.98px) {
+    .page-header__actions ::deep > * {
+        flex: 1 1 auto;
+    }
+}

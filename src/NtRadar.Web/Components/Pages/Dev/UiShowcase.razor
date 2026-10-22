@@ -1,0 +1,196 @@
+@page "/_ui"
+@using NtRadar.Domain.Enums
+@inject Countdown Countdown
+
+@* Guia de estilo (T-400): todos os componentes-base nos dois temas, sem depender do banco.
+   Só existe em Development: fora dele o pipeline responde 404 (Hosting/DevelopmentOnlyPages). *@
+
+<PageTitle>Guia de estilo · RadarNTS</PageTitle>
+<HeadContent>
+    <meta name="robots" content="noindex" />
+</HeadContent>
+
+<PageHeader Eyebrow="Desenvolvimento" Title="Guia de estilo"
+            Subtitle="Tokens e componentes-base do RadarNTS, lado a lado no tema claro e no escuro.">
+    <Actions>
+        <Button Variant="ButtonVariant.Secondary" Href="" Icon="arrow-right">Ir para o Radar</Button>
+    </Actions>
+</PageHeader>
+
+<div class="ui-themes">
+    <section class="ui-theme" data-theme="light" aria-labelledby="ui-theme-light">
+        <h2 id="ui-theme-light" class="ui-theme__title"><Icon Name="sun" /> Tema claro</h2>
+        @Showcase
+    </section>
+    <section class="ui-theme" data-theme="dark" aria-labelledby="ui-theme-dark">
+        <h2 id="ui-theme-dark" class="ui-theme__title"><Icon Name="moon" /> Tema escuro</h2>
+        @Showcase
+    </section>
+</div>
+
+@code {
+    private static readonly string[] SurfaceTokens =
+        ["bg", "surface", "surface-muted", "border", "border-strong", "text", "text-muted", "nav-bg-solid"];
+
+    private static readonly string[] BrandTokens =
+        ["primary", "primary-soft", "accent", "accent-strong", "accent-soft", "focus"];
+
+    private static readonly string[] SemanticTokens =
+        ["info", "info-soft", "success", "success-soft", "warning", "warning-soft", "danger", "danger-soft",
+         "milestone-homologation", "milestone-homologation-soft", "milestone-production",
+         "milestone-production-soft", "milestone-mandatory", "milestone-mandatory-soft"];
+
+    private static readonly int[] CountdownSamples = [-3, 0, 5, 13, 45];
+
+    private static readonly DateOnly SampleDate = new(2026, 11, 3);
+
+    // Mesmo conteúdo para os dois temas (sem ids, para não duplicá-los na página)
+    private RenderFragment Showcase => @<div class="ui-sections">
+        <section class="ui-section">
+            <h3>Cores</h3>
+            @SwatchGroup("Superfícies e texto", SurfaceTokens)
+            @SwatchGroup("Marca", BrandTokens)
+            @SwatchGroup("Semânticas e marcos", SemanticTokens)
+        </section>
+
+        <section class="ui-section">
+            <h3>Tipografia</h3>
+            <p class="eyebrow">Visão geral (eyebrow)</p>
+            <p class="text-display">Radar de atualizações</p>
+            <p class="text-h2">Publicações recentes</p>
+            <p class="text-h3">NT 2026.002 · Reforma Tributária</p>
+            <p class="text-body">Texto corrido do resumo, com altura de linha confortável para leitura em telas pequenas.</p>
+            <p class="text-sm muted">Legenda e metadados · publicada em @DateFormat.Long(SampleDate)</p>
+            <p class="text-kpi">1.284</p>
+            <p class="text-body">Campos: <code>vTPrestLiq</code>, <code>tpEmis=2</code></p>
+        </section>
+
+        <section class="ui-section">
+            <h3>Ícones (Lucide)</h3>
+            <ul class="ui-icons">
+                @foreach (string name in Icons.Names.Order())
+                {
+                    <li><Icon Name="@name" Size="24" /><span>@name</span></li>
+                }
+            </ul>
+        </section>
+
+        <section class="ui-section">
+            <h3>Botões</h3>
+            <div class="ui-row">
+                <Button>Primário</Button>
+                <Button Variant="ButtonVariant.Secondary">Secundário</Button>
+                <Button Variant="ButtonVariant.Ghost">Discreto</Button>
+                <Button Variant="ButtonVariant.Danger">Excluir</Button>
+            </div>
+            <div class="ui-row">
+                <Button Size="ButtonSize.Lg" Icon="search">Buscar notas</Button>
+                <Button Loading="true">Salvando</Button>
+                <Button Disabled="true">Desabilitado</Button>
+                <Button Variant="ButtonVariant.Secondary" Href="notas" Icon="file-text">Link com cara de botão</Button>
+            </div>
+            <div class="ui-narrow">
+                <Button Block="true" Size="ButtonSize.Lg">Largura total no celular (Block)</Button>
+            </div>
+        </section>
+
+        <section class="ui-section">
+            <h3>Badges</h3>
+            <div class="ui-row">
+                @foreach (ImpactLevel impact in Enum.GetValues<ImpactLevel>())
+                {
+                    <Badge Label="DisplayLabels.For(impact)" />
+                }
+            </div>
+            <div class="ui-row">
+                @foreach (AnalysisStatus status in Enum.GetValues<AnalysisStatus>())
+                {
+                    <Badge Label="DisplayLabels.For(status)" />
+                }
+            </div>
+            <div class="ui-row">
+                @foreach (MilestoneType type in Enum.GetValues<MilestoneType>())
+                {
+                    <Badge Label="DisplayLabels.For(type)" />
+                }
+            </div>
+            <div class="ui-row">
+                @foreach (TrackingStatus status in Enum.GetValues<TrackingStatus>())
+                {
+                    <Badge Label="DisplayLabels.For(status)" />
+                }
+            </div>
+            <div class="ui-row">
+                @foreach (int offset in CountdownSamples)
+                {
+                    CountdownInfo info = Countdown.To(Countdown.Today().AddDays(offset));
+                    <Badge Tone="info.Tone" Icon="clock" Text="@info.Text" />
+                }
+            </div>
+        </section>
+
+        <section class="ui-section">
+            <h3>Chips</h3>
+            <div class="ui-row">
+                @foreach (CategoryLabel category in DisplayLabels.Categories)
+                {
+                    <Chip Text="@category.Text" Href="@($"_ui?categoria={category.Code}")" Selected="@(category.Code == "CTE")" />
+                }
+                <Chip Text="Estático" Icon="info" />
+            </div>
+        </section>
+
+        <section class="ui-section">
+            <h3>Cards e KPIs</h3>
+            <div class="ui-grid">
+                <KpiCard Label="Notas monitoradas" Value="48" Hint="4 categorias" Icon="file-text" />
+                <KpiCard Label="Prazos em 30 dias" Value="7" Hint="2 obrigatoriedades" Icon="calendar" Variant="KpiVariant.Highlight" />
+                <KpiCard Label="Última coleta" Value="2 h" Hint="Sem falhas" Icon="radar" Variant="KpiVariant.Dark" Href="_ui" />
+            </div>
+            <div class="ui-grid">
+                <Card Eyebrow="NF-e/NFC-e" Title="NT 2026.002 v1.10" Interactive="true">
+                    <Actions><Badge Label="DisplayLabels.For(ImpactLevel.High)" /></Actions>
+                    <ChildContent>
+                        <p class="muted">Card interativo: sobe 2 px e ganha sombra no hover.</p>
+                        <p class="text-sm"><time datetime="@DateFormat.Iso(SampleDate)">@DateFormat.Short(SampleDate)</time> · @DateFormat.Long(SampleDate)</p>
+                    </ChildContent>
+                </Card>
+                <Card>
+                    <p>Card simples, sem cabeçalho.</p>
+                </Card>
+            </div>
+        </section>
+
+        <section class="ui-section">
+            <h3>Carregando e vazio</h3>
+            <div class="ui-grid">
+                <Card>
+                    <div class="ui-row">
+                        <Skeleton Variant="SkeletonVariant.Circle" />
+                        <Skeleton Variant="SkeletonVariant.Text" Width="40%" />
+                    </div>
+                    <Skeleton Variant="SkeletonVariant.Text" Lines="3" />
+                    <Skeleton Variant="SkeletonVariant.Block" Height="80px" />
+                </Card>
+                <EmptyState Title="Nenhuma NT encontrada" Description="Nenhuma nota nessas categorias. Ajuste os filtros para ver mais resultados.">
+                    <Action>
+                        <Button Variant="ButtonVariant.Secondary" Icon="sliders-horizontal" Href="_ui">Ajustar filtros</Button>
+                    </Action>
+                </EmptyState>
+            </div>
+        </section>
+    </div>;
+
+    private static RenderFragment SwatchGroup(string title, string[] tokens) => @<div class="ui-swatch-group">
+        <p class="text-sm muted">@title</p>
+        <ul class="ui-swatches">
+            @foreach (string token in tokens)
+            {
+                <li class="ui-swatch">
+                    <span class="ui-swatch__color" style="background: var(--color-@token)"></span>
+                    <code>--color-@token</code>
+                </li>
+            }
+        </ul>
+    </div>;
+}

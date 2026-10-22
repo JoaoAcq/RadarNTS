@@ -1,0 +1,97 @@
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--touch-target);
+    padding: 0 var(--space-4);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out),
+                border-color var(--duration-fast) var(--ease-out),
+                color var(--duration-fast) var(--ease-out),
+                box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.btn--lg {
+    min-height: 52px;
+    padding: 0 var(--space-6);
+    font-size: var(--text-body);
+}
+
+/* Largura total só no celular; do tablet em diante o botão volta ao tamanho do conteúdo */
+@media (max-width: 639.98px) {
+    .btn--block {
+        display: flex;
+        width: 100%;
+    }
+}
+
+.btn--primary {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+}
+
+.btn--primary:hover {
+    background: var(--color-primary-hover);
+    color: var(--color-on-primary);
+}
+
+.btn--secondary {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-text);
+}
+
+.btn--secondary:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+}
+
+.btn--ghost {
+    background: transparent;
+    color: var(--color-primary);
+}
+
+.btn--ghost:hover {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.btn--danger {
+    background: var(--color-danger);
+    color: var(--color-on-danger);
+}
+
+.btn--danger:hover {
+    filter: brightness(1.08);
+    color: var(--color-on-danger);
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    filter: none;
+}
+
+.btn.is-loading {
+    cursor: progress;
+    opacity: 0.85;
+}
+
+/* O svg do spinner pertence ao componente Icon: precisa de ::deep */
+.btn ::deep .btn__spinner {
+    animation: btn-spin 0.8s linear infinite;
+}
+
+@keyframes btn-spin {
+    to { transform: rotate(360deg); }
+}

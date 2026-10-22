@@ -1,0 +1,35 @@
+@* Estado vazio: ícone, frase curta, explicação opcional e uma ação para sair dele ("Ajustar filtros"). *@
+
+<div @attributes="Attributes" class="@CssClass">
+    <span class="empty-state__icon"><Icon Name="@Icon" Size="28" /></span>
+    <p class="empty-state__title">@Title</p>
+    @if (Description is not null)
+    {
+        <p class="empty-state__description">@Description</p>
+    }
+    @if (Action is not null)
+    {
+        <div class="empty-state__action">@Action</div>
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Icon { get; set; } = "inbox";
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter]
+    public string? Description { get; set; }
+
+    [Parameter]
+    public RenderFragment? Action { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass("empty-state", AdditionalAttributes);
+}

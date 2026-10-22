@@ -1,0 +1,102 @@
+/* Só o guia de estilo usa estas classes */
+.ui-themes {
+    display: grid;
+    gap: var(--space-6);
+}
+
+@media (min-width: 1440px) {
+    .ui-themes { grid-template-columns: 1fr 1fr; }
+}
+
+.ui-theme {
+    min-width: 0;
+    padding: var(--space-6) var(--page-gutter);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+}
+
+.ui-theme__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+}
+
+.ui-sections ::deep .ui-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-block: var(--space-6);
+    border-top: 1px solid var(--color-border);
+}
+
+.ui-sections ::deep .ui-section > p {
+    margin: 0;
+}
+
+.ui-sections ::deep .ui-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+}
+
+.ui-sections ::deep .ui-narrow {
+    max-width: 360px;
+}
+
+.ui-sections ::deep .ui-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--space-4);
+}
+
+.ui-sections ::deep .ui-icons {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ui-sections ::deep .ui-icons li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+}
+
+.ui-sections ::deep .ui-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ui-sections ::deep .ui-swatch {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: 0.75rem;
+}
+
+.ui-sections ::deep .ui-swatch code {
+    background: none;
+    padding: 0;
+}
+
+.ui-sections ::deep .ui-swatch__color {
+    width: 2rem;
+    height: 2rem;
+    flex-shrink: 0;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+}

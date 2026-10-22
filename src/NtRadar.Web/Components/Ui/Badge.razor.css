@@ -1,0 +1,25 @@
+.badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0.1875rem var(--space-2);
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+/* Texto na cor do tom sobre o fundo suave do mesmo tom (contraste AA nos dois temas) */
+.badge--neutral { background: var(--color-neutral-soft); color: var(--color-neutral); }
+.badge--primary { background: var(--color-primary-soft); color: var(--color-primary); }
+.badge--accent { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.badge--info { background: var(--color-info-soft); color: var(--color-info); }
+.badge--success { background: var(--color-success-soft); color: var(--color-success); }
+.badge--warning { background: var(--color-warning-soft); color: var(--color-warning); }
+.badge--danger { background: var(--color-danger-soft); color: var(--color-danger); }
+
+/* Tipos de marco do cronograma */
+.badge--homologation { background: var(--color-milestone-homologation-soft); color: var(--color-milestone-homologation); }
+.badge--production { background: var(--color-milestone-production-soft); color: var(--color-milestone-production); }
+.badge--mandatory { background: var(--color-milestone-mandatory-soft); color: var(--color-milestone-mandatory); }
