@@ -1,0 +1,220 @@
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using NtRadar.Domain.Entities;
+using Annotation = NtRadar.Domain.Entities.Annotation;
+using NtRadar.Infrastructure.Persistence;
+
+namespace NtRadar.Infrastructure.Tests.Persistence;
+
+// Inspeciona o modelo do EF Core sem banco: a connection string não tem credenciais e nada é conectado
+public sealed partial class NtRadarDbContextModelTests : IDisposable
+{
+    private const string CredentialLessConnectionString = "Host=localhost;Database=ntradar_model_tests";
+
+    private readonly NtRadarDbContext _context;
+    private readonly IModel _model;
+
+    public NtRadarDbContextModelTests()
+    {
+        DbContextOptions<NtRadarDbContext> options = new DbContextOptionsBuilder<NtRadarDbContext>()
+            .UseNpgsql(CredentialLessConnectionString)
+            .Options;
+
+        _context = new NtRadarDbContext(options);
+
+        // Modelo de design (completo, com as anotações relacionais usadas pelas migrations)
+        _model = _context.GetService<IDesignTimeModel>().Model;
+    }
+
+    public void Dispose()
+    {
+        _context.Dispose();
+    }
+
+    [Theory]
+    [InlineData(typeof(Category), "category")]
+    [InlineData(typeof(TechnicalNote), "technical_note")]
+    [InlineData(typeof(NoteVersion), "note_version")]
+    [InlineData(typeof(Analysis), "analysis")]
+    [InlineData(typeof(Milestone), "milestone")]
+    [InlineData(typeof(UserCategory), "user_category")]
+    [InlineData(typeof(Tracking), "tracking")]
+    [InlineData(typeof(Annotation), "annotation")]
+    public void Entity_IsMappedToSnakeCaseTable(Type entityType, string expectedTable)
+    {
+        IEntityType entity = GetEntity(entityType);
+
+        Assert.Equal(expectedTable, entity.GetTableName());
+    }
+
+    [Fact]
+    public void Model_MapsAllDomainEntities()
+    {
+        Assert.Equal(8, _model.GetEntityTypes().Count());
+    }
+
+    [Fact]
+    public void AllColumns_AreSnakeCase()
+    {
+        foreach (IEntityType entity in _model.GetEntityTypes())
+        {
+            StoreObjectIdentifier table = StoreObjectIdentifier.Table(entity.GetTableName()!, entity.GetSchema());
+
+            foreach (IProperty property in entity.GetProperties())
+            {
+                string? column = property.GetColumnName(table);
+                Assert.True(column is not null && SnakeCase().IsMatch(column), $"{entity.ClrType.Name}.{property.Name} -> '{column}'");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(typeof(TechnicalNote), nameof(TechnicalNote.CategoryId), "category_id")]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.PdfSha256), "pdf_sha256")]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.NeedsReanalysis), "needs_reanalysis")]
+    [InlineData(typeof(Analysis), nameof(Analysis.AiModel), "ai_model")]
+    [InlineData(typeof(Milestone), nameof(Milestone.SourceExcerpt), "source_excerpt")]
+    public void Property_IsMappedToExpectedColumn(Type entityType, string propertyName, string expectedColumn)
+    {
+        IProperty property = GetProperty(entityType, propertyName);
+
+        Assert.Equal(expectedColumn, property.GetColumnName());
+    }
+
+    [Fact]
+    public void AnalysisContent_IsJsonb()
+    {
+        IProperty content = GetProperty(typeof(Analysis), nameof(Analysis.Content));
+
+        Assert.Equal("jsonb", content.GetColumnType());
+        Assert.False(content.IsNullable);
+    }
+
+    [Theory]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.AnalysisStatus))]
+    [InlineData(typeof(Analysis), nameof(Analysis.Impact))]
+    [InlineData(typeof(Milestone), nameof(Milestone.Type))]
+    [InlineData(typeof(Tracking), nameof(Tracking.Status))]
+    public void Enum_IsStoredAsInteger(Type entityType, string propertyName)
+    {
+        IProperty property = GetProperty(entityType, propertyName);
+
+        Assert.Equal("integer", property.GetColumnType());
+        Assert.Equal(typeof(int), property.GetTypeMapping().Converter?.ProviderClrType ?? property.GetTypeMapping().ClrType);
+    }
+
+    [Fact]
+    public void Id_IsGeneratedByTheDomain()
+    {
+        foreach (IEntityType entity in _model.GetEntityTypes())
+        {
+            IKey primaryKey = entity.FindPrimaryKey()!;
+            IProperty id = Assert.Single(primaryKey.Properties);
+
+            Assert.Equal("Id", id.Name);
+            Assert.Equal(typeof(Guid), id.ClrType);
+            Assert.Equal(ValueGenerated.Never, id.ValueGenerated);
+        }
+    }
+
+    [Fact]
+    public void TechnicalNote_HasCaseInsensitiveUniqueNumberPerCategory()
+    {
+        IIndex index = GetIndex(typeof(TechnicalNote), nameof(TechnicalNote.CategoryId), nameof(TechnicalNote.Number));
+
+        Assert.True(index.IsUnique);
+        // citext compara sem diferenciar maiúsculas, inclusive no índice único
+        Assert.Equal("citext", GetProperty(typeof(TechnicalNote), nameof(TechnicalNote.Number)).GetColumnType());
+        Assert.Contains(_model.GetPostgresExtensions(), extension => extension.Name == "citext");
+    }
+
+    [Fact]
+    public void NoteVersion_HasUniqueVersionPerNote_WithNullsNotDistinct()
+    {
+        IIndex index = GetIndex(typeof(NoteVersion), nameof(NoteVersion.TechnicalNoteId), nameof(NoteVersion.Version));
+
+        Assert.True(index.IsUnique);
+        // NT sem versão (Version nula) só pode ter uma linha: NULL conta como valor repetido
+        Assert.False(index.GetAreNullsDistinct() ?? true);
+    }
+
+    [Fact]
+    public void Category_HasUniqueCode()
+    {
+        Assert.True(GetIndex(typeof(Category), nameof(Category.Code)).IsUnique);
+    }
+
+    [Fact]
+    public void UserCategory_IsUniquePerUserAndCategory()
+    {
+        Assert.True(GetIndex(typeof(UserCategory), nameof(UserCategory.UserId), nameof(UserCategory.CategoryId)).IsUnique);
+    }
+
+    [Fact]
+    public void Tracking_IsUniquePerUserAndNote()
+    {
+        Assert.True(GetIndex(typeof(Tracking), nameof(Tracking.UserId), nameof(Tracking.TechnicalNoteId)).IsUnique);
+    }
+
+    [Theory]
+    [InlineData(typeof(TechnicalNote), nameof(TechnicalNote.CategoryId), typeof(Category), DeleteBehavior.Restrict)]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.TechnicalNoteId), typeof(TechnicalNote), DeleteBehavior.Restrict)]
+    [InlineData(typeof(Analysis), nameof(Analysis.NoteVersionId), typeof(NoteVersion), DeleteBehavior.Restrict)]
+    [InlineData(typeof(Milestone), nameof(Milestone.NoteVersionId), typeof(NoteVersion), DeleteBehavior.Restrict)]
+    [InlineData(typeof(Tracking), nameof(Tracking.TechnicalNoteId), typeof(TechnicalNote), DeleteBehavior.Restrict)]
+    [InlineData(typeof(UserCategory), nameof(UserCategory.CategoryId), typeof(Category), DeleteBehavior.Cascade)]
+    [InlineData(typeof(Annotation), nameof(Annotation.TrackingId), typeof(Tracking), DeleteBehavior.Cascade)]
+    public void ForeignKey_HasExpectedDeleteBehavior(Type dependent, string foreignKeyProperty, Type principal, DeleteBehavior expected)
+    {
+        IForeignKey foreignKey = Assert.Single(
+            GetEntity(dependent).GetForeignKeys(),
+            fk => fk.Properties.Count == 1 && fk.Properties[0].Name == foreignKeyProperty);
+
+        Assert.Equal(principal, foreignKey.PrincipalEntityType.ClrType);
+        Assert.Equal(expected, foreignKey.DeleteBehavior);
+    }
+
+    [Theory]
+    [InlineData(typeof(Analysis), nameof(Analysis.GeneratedAt))]
+    [InlineData(typeof(Annotation), nameof(Annotation.CreatedAt))]
+    public void Timestamps_AreTimestampWithTimeZone(Type entityType, string propertyName)
+    {
+        Assert.Equal("timestamp with time zone", GetProperty(entityType, propertyName).GetColumnType());
+    }
+
+    [Fact]
+    public void Migrations_AreInSyncWithTheModel()
+    {
+        // Compara o snapshot da última migration com o modelo atual (sem conectar no banco)
+        Assert.NotEmpty(_context.Database.GetMigrations());
+        Assert.False(_context.Database.HasPendingModelChanges());
+    }
+
+    private IEntityType GetEntity(Type clrType)
+    {
+        IEntityType? entity = _model.FindEntityType(clrType);
+        Assert.True(entity is not null, $"{clrType.Name} não está mapeada.");
+        return entity;
+    }
+
+    private IProperty GetProperty(Type entityType, string propertyName)
+    {
+        IProperty? property = GetEntity(entityType).FindProperty(propertyName);
+        Assert.True(property is not null, $"{entityType.Name}.{propertyName} não está mapeada.");
+        return property;
+    }
+
+    private IIndex GetIndex(Type entityType, params string[] propertyNames)
+    {
+        IEntityType entity = GetEntity(entityType);
+        IIndex? index = entity.GetIndexes()
+            .SingleOrDefault(candidate => candidate.Properties.Select(p => p.Name).SequenceEqual(propertyNames));
+        Assert.True(index is not null, $"Índice ({string.Join(", ", propertyNames)}) não existe em {entityType.Name}.");
+        return index;
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9_]*$")]
+    private static partial Regex SnakeCase();
+}
