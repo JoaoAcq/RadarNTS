@@ -64,7 +64,10 @@ Frontend: Blazor Server (.NET 10)
 Backend:  .NET 10, Clean Architecture (Domain / Application / Infrastructure / Web / Worker),
           Worker como BackgroundService
 Database: PostgreSQL via EF Core + Npgsql (conteúdo da análise em JSONB)
-IA:       provedor abstraído por INoteAnalyzer, começando por um provedor com camada gratuita
+IA:       Google Gemini (camada gratuita), abstraído por INoteAnalyzer
+PDF:      PdfPig (extração de texto) · HTML: AngleSharp
+Auth:     ASP.NET Core Identity (login e senha)
+Testes:   xUnit
 ```
 
 ## Constraints técnicas
@@ -76,7 +79,8 @@ IA:       provedor abstraído por INoteAnalyzer, começando por um provedor com 
 - Portais podem ter proteções contra coleta automática (a levantar por portal).
 - "Nota" e "versão" são entidades distintas; marcos de uma versão nova substituem os da anterior.
 - Confiabilidade da IA: guardar o trecho de origem de cada data e permitir correção manual.
-- Dependência externa: provedor de IA (camada gratuita) e os portais oficiais.
+- Dependência externa: Google Gemini (camada gratuita) e os portais oficiais.
+- Worker a cada 6 horas para não sobrecarregar os portais; roda dentro da Web até a Fase 6.
 ```
 
 ## Critérios de aceitação
@@ -94,14 +98,14 @@ IA:       provedor abstraído por INoteAnalyzer, começando por um provedor com 
 - [ ] Nenhuma chave de API está versionada no repositório.
 ```
 
-## Decisões em aberto
-- [ ] D-01 Provedor de IA inicial (contexto diz apenas "com camada gratuita"; a referência mostra "IA: gemini").
-- [ ] D-02 URL da página de documentos de cada portal, estrutura da listagem (número, versão, data, link do PDF) e proteções contra coleta.
-  - NF-e/NFC-e (levantado em 21/10/2026): `https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=`; HTML com um `<p>` por NT (`span.tituloConteudo` + link `exibirArquivo.aspx?conteudo=...`); exige cookies (redirect AspxAutoDetectCookieSupport); NT Conjunta numerada como `NTC AAAA.NNN`. Faltam CT-e, MDF-e e NFS-e.
-- [ ] D-03 Biblioteca de extração de texto de PDF.
+## Decisões (entrevista de 22/10/2026)
+- [x] D-01 Provedor de IA inicial: Google Gemini (camada gratuita), via `INoteAnalyzer`.
+- [x] D-02 URL da página de documentos de cada portal, estrutura da listagem (número, versão, data, link do PDF) e proteções contra coleta.
+  - NF-e/NFC-e (levantado em 21/10/2026): `https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=04BIflQt1aY=`; HTML com um `<p>` por NT (`span.tituloConteudo` + link `exibirArquivo.aspx?conteudo=...`); exige cookies (redirect AspxAutoDetectCookieSupport); NT Conjunta numerada como `NTC AAAA.NNN`. Próximo portal a levantar: CT-e; depois MDF-e e NFS-e Nacional.
+- [x] D-03 Biblioteca de extração de texto de PDF: PdfPig (MIT), texto por página.
 - [x] D-04 Biblioteca de parsing de HTML para os scrapers: AngleSharp.
-- [ ] D-05 Framework de testes e cobertura mínima (proposta: xUnit, padrão do ecossistema .NET).
-- [ ] D-06 Autenticação de usuários (o modelo tem `usuario`, mas o contexto não define login).
-- [ ] D-07 Frequência de execução do Worker.
-- [ ] D-08 Quando separar o Worker da Web em processo próprio.
-- [ ] D-09 Lista final de categorias/fontes além de NF-e/NFC-e, CT-e, MDF-e e NFS-e Nacional.
+- [x] D-05 Framework de testes e cobertura mínima: xUnit; 80% de cobertura em Domain e Application (cobertura escolhida pelo padrão recomendado, a confirmar).
+- [x] D-06 Autenticação de usuários: ASP.NET Core Identity com login e senha; login com Google e GitHub fica como implementação futura.
+- [x] D-07 Frequência de execução do Worker: a cada 6 horas (configurável), baixando só o PDF do que mudou e com varredura completa diária.
+- [x] D-08 Quando separar o Worker da Web: na Fase 6, junto com o Docker Compose (container próprio).
+- [x] D-09 Categorias/fontes: NF-e/NFC-e, CT-e, MDF-e e NFS-e Nacional; o cadastro de categorias permite incluir outras depois.
