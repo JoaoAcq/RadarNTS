@@ -34,7 +34,8 @@ As Notas Técnicas (NTs) dos documentos fiscais eletrônicos (NF-e/NFC-e, CT-e, 
 ## Módulos
 ```
 Módulo 1: NtRadar.Domain         - entidades (Category, TechnicalNote, NoteVersion, Analysis, Milestone,
-                                   User, UserCategory, Tracking, Annotation), enums e regras de domínio
+                                   UserCategory, Tracking, Annotation;
+                                   o usuário fica no ASP.NET Core Identity e o domínio guarda só UserId), enums e regras de domínio
                                    (ex.: marcos da versão nova substituem os da anterior)
 Módulo 2: NtRadar.Application    - casos de uso, DTOs, contratos (repositórios, INoteAnalyzer, scrapers)
 Módulo 3: NtRadar.Infrastructure - EF Core + Npgsql, migrations, repositórios, scrapers por fonte,
