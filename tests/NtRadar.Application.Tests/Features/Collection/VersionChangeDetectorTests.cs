@@ -83,11 +83,11 @@ public class VersionChangeDetectorTests
     }
 
     [Fact]
-    public void Resolve_KnownKeyWithoutStoredHash_IsRevised()
+    public void Resolve_KnownKeyWithoutStoredHash_IsHashRecorded()
     {
         PublicationClassification classification = ClassifySingle(Publication(), Known(sha256: null));
 
-        Assert.Equal(VersionChange.Revised, VersionChangeDetector.Resolve(classification, HashA));
+        Assert.Equal(VersionChange.HashRecorded, VersionChangeDetector.Resolve(classification, HashA));
     }
 
     [Fact]
@@ -148,11 +148,29 @@ public class VersionChangeDetectorTests
     }
 
     [Fact]
-    public void Classify_VersionComparisonIsOrdinal()
+    public void Classify_VersionComparisonIgnoresCase()
     {
-        PublicationClassification result = ClassifySingle(Publication(version: "1.03 - Corrigido"), Known(version: "1.03 - corrigido"));
+        // A versão é gravada em minúsculas no domínio (NoteVersion); a chave do detector segue a mesma regra
+        PublicationClassification result = ClassifySingle(Publication(version: "1.10A"), Known(version: "1.10a"));
+
+        Assert.Equal(PublicationKeyStatus.KnownVersion, result.Status);
+    }
+
+    [Fact]
+    public void Classify_DifferentVersionTexts_AreDistinct()
+    {
+        PublicationClassification result = ClassifySingle(Publication(version: "1.03 - Corrigido"), Known(version: "1.03"));
 
         Assert.Equal(PublicationKeyStatus.NewVersion, result.Status);
+    }
+
+    [Fact]
+    public void Classify_SameVersionWithDifferentCaseInBatch_IsCollapsed()
+    {
+        IReadOnlyList<PublicationClassification> result = VersionChangeDetector.Classify(
+            [Publication(version: "1.10A"), Publication(version: "1.10a")], []);
+
+        Assert.Single(result);
     }
 
     [Fact]

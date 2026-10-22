@@ -50,6 +50,19 @@ public class AnalysisTests
         Assert.Throws<DomainException>(() => Analysis.Create(VersionId, "gemini", content!, ImpactLevel.Low, GeneratedAt));
     }
 
+    // O conteúdo precisa ser um objeto JSON (pendência do review da T-101)
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[{\"summary\":\"Resumo\"}]")]
+    [InlineData("\"texto\"")]
+    [InlineData("42")]
+    [InlineData("true")]
+    [InlineData("null")]
+    public void Create_JsonThatIsNotAnObject_Throws(string content)
+    {
+        Assert.Throws<DomainException>(() => Analysis.Create(VersionId, "gemini", content, ImpactLevel.Low, GeneratedAt));
+    }
+
     [Fact]
     public void Create_UndefinedImpact_Throws()
     {

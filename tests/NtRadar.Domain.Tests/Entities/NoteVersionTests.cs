@@ -223,6 +223,145 @@ public class NoteVersionTests
         Assert.Equal(AnalysisStatus.Completed, noteVersion.AnalysisStatus);
     }
 
+    // Pendências do review da T-101, tratadas na T-102
+
+    [Fact]
+    public void Create_UpperCaseVersion_IsNormalizedToLowerCase()
+    {
+        Assert.Equal("1.10a", Version(version: " 1.10A ").Version);
+    }
+
+    [Theory]
+    [InlineData("ftp://example.com/nt.pdf")]
+    [InlineData("file:///c:/nt.pdf")]
+    [InlineData("mailto:nt@example.com")]
+    public void Create_NonHttpPdfUrl_Throws(string url)
+    {
+        Assert.Throws<DomainException>(() => NoteVersion.Create(NoteId, "1.00", PublishedOn, new Uri(url), HashA));
+    }
+
+    [Fact]
+    public void Create_HttpPdfUrl_IsAccepted()
+    {
+        Uri httpUrl = new("http://example.com/nt.pdf");
+
+        Assert.Equal(httpUrl, NoteVersion.Create(NoteId, "1.00", PublishedOn, httpUrl, HashA).PdfUrl);
+    }
+
+    [Fact]
+    public void SetPdfHash_SameHash_IsAllowedAndKeepsState()
+    {
+        NoteVersion noteVersion = Version();
+
+        noteVersion.SetPdfHash(HashA.ToUpperInvariant());
+
+        Assert.Equal(HashA, noteVersion.PdfSha256);
+        Assert.False(noteVersion.NeedsReanalysis);
+    }
+
+    [Fact]
+    public void SetPdfHash_DifferentHash_ThrowsAndKeepsHash()
+    {
+        NoteVersion noteVersion = Version();
+
+        Assert.Throws<DomainException>(() => noteVersion.SetPdfHash(HashB));
+        Assert.Equal(HashA, noteVersion.PdfSha256);
+    }
+
+    [Fact]
+    public void Revise_DifferentHash_SwapsHashAndMarksForReanalysis()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+        noteVersion.CompleteAnalysis();
+
+        noteVersion.Revise(HashB.ToUpperInvariant());
+
+        Assert.Equal(HashB, noteVersion.PdfSha256);
+        Assert.True(noteVersion.NeedsReanalysis);
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+    }
+
+    [Fact]
+    public void Revise_WhenAnalysisInProgress_ThrowsAndKeepsHash()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+
+        Assert.Throws<DomainException>(() => noteVersion.Revise(HashB));
+        Assert.Equal(HashA, noteVersion.PdfSha256);
+        Assert.False(noteVersion.NeedsReanalysis);
+        Assert.Equal(AnalysisStatus.InProgress, noteVersion.AnalysisStatus);
+    }
+
+    [Fact]
+    public void Revise_InvalidHash_ThrowsAndKeepsState()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+        noteVersion.CompleteAnalysis();
+
+        Assert.Throws<DomainException>(() => noteVersion.Revise("123"));
+        Assert.Equal(HashA, noteVersion.PdfSha256);
+        Assert.False(noteVersion.NeedsReanalysis);
+        Assert.Equal(AnalysisStatus.Completed, noteVersion.AnalysisStatus);
+    }
+
+    [Fact]
+    public void Revise_SameHash_Throws()
+    {
+        NoteVersion noteVersion = Version();
+
+        Assert.Throws<DomainException>(() => noteVersion.Revise(HashA.ToUpperInvariant()));
+        Assert.False(noteVersion.NeedsReanalysis);
+    }
+
+    [Fact]
+    public void Revise_VersionWithoutHash_Throws()
+    {
+        NoteVersion noteVersion = Version(sha256: null);
+
+        Assert.Throws<DomainException>(() => noteVersion.Revise(HashB));
+        Assert.Null(noteVersion.PdfSha256);
+        Assert.False(noteVersion.NeedsReanalysis);
+    }
+
+    [Fact]
+    public void Revise_WhenAnalysisInProgress_MessageDoesNotMentionReanalysisRequest()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+
+        DomainException exception = Assert.Throws<DomainException>(() => noteVersion.Revise(HashB));
+
+        Assert.Contains("análise em andamento", exception.Message);
+        Assert.DoesNotContain("pedir reanálise", exception.Message);
+    }
+
+    [Fact]
+    public void MarkForReanalysis_FromPending_SetsFlagAndStaysPending()
+    {
+        NoteVersion noteVersion = Version();
+
+        noteVersion.MarkForReanalysis();
+
+        Assert.True(noteVersion.NeedsReanalysis);
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+    }
+
+    [Fact]
+    public void MarkForReanalysis_FromFailed_SetsFlagAndReturnsToPending()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis();
+        noteVersion.FailAnalysis();
+
+        noteVersion.MarkForReanalysis();
+
+        Assert.True(noteVersion.NeedsReanalysis);
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+    }
+
     [Fact]
     public void FailAnalysis_DuringReanalysis_KeepsFlag()
     {

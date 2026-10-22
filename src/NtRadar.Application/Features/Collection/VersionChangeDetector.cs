@@ -4,7 +4,8 @@ namespace NtRadar.Application.Features.Collection;
 //
 // Chave de identidade de uma versão = (CategoryCode, Number, Version):
 // - CategoryCode e Number comparados sem diferenciar maiúsculas ("NTC 2025.001" é distinto de "2025.001");
-// - Version comparada de forma ordinal; Version nula é um valor válido (igual apenas a outra nula).
+// - Version comparada sem diferenciar maiúsculas (normalizada para minúsculas, como NoteVersion grava no domínio);
+//   Version nula é um valor válido (igual apenas a outra nula).
 //
 // Fluxo previsto para a T-205 (o hash só existe depois do download):
 // 1. Carregar do banco as versões conhecidas (KnownNoteVersion) das categorias coletadas.
@@ -14,7 +15,8 @@ namespace NtRadar.Application.Features.Collection;
 //    e chamar Resolve(classificação, pdf.Sha256).
 // 4. Agir conforme o VersionChange, processando na ordem devolvida:
 //    NewNote -> criar NT + versão; NewVersion -> criar versão na NT existente (ou criada no passo anterior);
-//    Revised -> atualizar o hash da versão existente e marcar para reanálise; Unchanged -> ignorar.
+//    Revised -> NoteVersion.Revise (troca o hash e marca para reanálise);
+//    HashRecorded -> NoteVersion.SetPdfHash (só grava o hash, sem reanálise); Unchanged -> ignorar.
 // Assim a mesma versão nunca é registrada duas vezes.
 public static class VersionChangeDetector
 {
@@ -65,7 +67,7 @@ public static class VersionChangeDetector
     }
 
     // 2ª etapa: decide a mudança a partir do hash do PDF baixado
-    // Versão conhecida sem hash gravado é tratada como revisão, para gravar o hash e reanalisar
+    // Versão conhecida sem hash gravado sai como HashRecorded (só grava o hash, sem reanálise)
     public static VersionChange Resolve(PublicationClassification classification, string downloadedSha256)
     {
         ArgumentNullException.ThrowIfNull(classification);
@@ -75,6 +77,7 @@ public static class VersionChangeDetector
         {
             PublicationKeyStatus.NewNote => VersionChange.NewNote,
             PublicationKeyStatus.NewVersion => VersionChange.NewVersion,
+            PublicationKeyStatus.KnownVersion when classification.Known?.Sha256 is null => VersionChange.HashRecorded,
             PublicationKeyStatus.KnownVersion => string.Equals(
                 classification.Known?.Sha256, downloadedSha256, StringComparison.OrdinalIgnoreCase)
                 ? VersionChange.Unchanged
@@ -92,12 +95,12 @@ public static class VersionChangeDetector
         }
     }
 
-    // Chave da versão: NoteKey + versão ordinal (nula é um valor válido)
+    // Chave da versão: NoteKey + versão em minúsculas (nula é um valor válido)
     private readonly record struct VersionKey(NoteKey Note, string? Version)
     {
         public static VersionKey From(string categoryCode, string number, string? version)
         {
-            return new VersionKey(NoteKey.From(categoryCode, number), version);
+            return new VersionKey(NoteKey.From(categoryCode, number), version?.ToLowerInvariant());
         }
     }
 }

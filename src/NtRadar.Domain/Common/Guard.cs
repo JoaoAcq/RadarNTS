@@ -73,12 +73,12 @@ internal static class Guard
         return value;
     }
 
-    // URL obrigatória e absoluta (o PDF é baixado a partir dela)
+    // URL obrigatória, absoluta e http/https (o PDF é baixado a partir dela; file:, ftp: etc. são recusados)
     public static Uri AbsoluteUri(Uri? value, string fieldName)
     {
-        if (value is null || !value.IsAbsoluteUri)
+        if (value is null || !value.IsAbsoluteUri || (value.Scheme != Uri.UriSchemeHttp && value.Scheme != Uri.UriSchemeHttps))
         {
-            throw new DomainException($"{fieldName} deve ser uma URL absoluta.");
+            throw new DomainException($"{fieldName} deve ser uma URL absoluta http ou https.");
         }
 
         return value;
@@ -95,18 +95,25 @@ internal static class Guard
         return value.ToLowerInvariant();
     }
 
-    // Conteúdo JSON bruto: só confere se é JSON bem formado; a estrutura é responsabilidade da Application
-    public static string Json(string? value, string fieldName)
+    // Conteúdo JSON bruto: confere se é um objeto JSON bem formado; os campos são responsabilidade da Application
+    public static string JsonObject(string? value, string fieldName)
     {
         string content = NotBlank(value, fieldName);
+        JsonValueKind kind;
 
         try
         {
-            using JsonDocument _ = JsonDocument.Parse(content);
+            using JsonDocument document = JsonDocument.Parse(content);
+            kind = document.RootElement.ValueKind;
         }
         catch (JsonException)
         {
             throw new DomainException($"{fieldName} não é um JSON válido.");
+        }
+
+        if (kind != JsonValueKind.Object)
+        {
+            throw new DomainException($"{fieldName} deve ser um objeto JSON.");
         }
 
         return content;

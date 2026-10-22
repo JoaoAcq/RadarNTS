@@ -10,8 +10,12 @@ public enum VersionChange
     NewVersion,
 
     // Mesma chave com PDF diferente (ex.: "v.1.03 - Corrigido"): atualizar o hash da versão existente
-    // e marcar para reanálise; nunca criar uma versão nova
+    // e marcar para reanálise (NoteVersion.Revise); nunca criar uma versão nova
     Revised,
+
+    // Versão conhecida sem hash gravado (ex.: cadastro manual): só gravar o hash (NoteVersion.SetPdfHash),
+    // sem reanálise, para não sobrescrever marcos corrigidos à mão
+    HashRecorded,
 
     // Mesma chave e mesmo hash: nada a fazer
     Unchanged,

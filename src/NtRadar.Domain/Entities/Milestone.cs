@@ -5,7 +5,7 @@ namespace NtRadar.Domain.Entities;
 
 // Marco do cronograma (homologação, produção, obrigatoriedade) de uma versão
 // SourceExcerpt é o trecho do PDF de onde a IA tirou a data; nulo no cadastro manual
-// A substituição dos marcos por uma versão nova é regra da T-102
+// A substituição dos marcos por uma versão nova é regra da T-102 (Services/MilestoneTimeline)
 public sealed class Milestone : Entity
 {
     // Construtor para o EF Core (T-103)

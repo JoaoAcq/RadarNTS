@@ -5,6 +5,8 @@ namespace NtRadar.Domain.Entities;
 
 // Versão publicada de uma NT (PDF próprio, análise e marcos próprios)
 // Version nula é válida (portal sem versão); PdfSha256 nulo indica cadastro manual sem o PDF baixado
+// Version é gravada em minúsculas; a chave do VersionChangeDetector (Application) usa a mesma normalização,
+// então "1.10A" e "1.10a" são a mesma versão nos dois lados
 public sealed class NoteVersion : Entity
 {
     // Construtor para o EF Core (T-103)
@@ -42,26 +44,52 @@ public sealed class NoteVersion : Entity
     {
         return new NoteVersion(
             Guard.NotEmpty(technicalNoteId, "NT da versão"),
-            Guard.OptionalText(version),
+            Guard.OptionalText(version)?.ToLowerInvariant(),
             Guard.NotDefault(publishedOn, "Data de publicação"),
             Guard.AbsoluteUri(pdfUrl, "URL do PDF"),
             pdfSha256 is null ? null : Guard.Sha256(pdfSha256, "Hash do PDF"));
     }
 
     // Grava o hash do PDF sem disparar reanálise (ex.: versão cadastrada à mão que ganhou o PDF)
+    // Só vale para versão sem hash ou com o mesmo hash; trocar o PDF de uma versão é Revise
     public void SetPdfHash(string pdfSha256)
     {
-        PdfSha256 = Guard.Sha256(pdfSha256, "Hash do PDF");
+        string validHash = Guard.Sha256(pdfSha256, "Hash do PDF");
+
+        if (PdfSha256 is not null && PdfSha256 != validHash)
+        {
+            throw new DomainException("A versão já tem outro hash de PDF; use a revisão para trocar o PDF.");
+        }
+
+        PdfSha256 = validHash;
+    }
+
+    // Revisão da mesma versão (portal republicou o PDF corrigido): troca o hash e pede reanálise
+    // Valida tudo antes de alterar, para que hash e reanálise mudem juntos ou nada mude
+    public void Revise(string pdfSha256)
+    {
+        EnsureNotInProgress();
+        string validHash = Guard.Sha256(pdfSha256, "Hash do PDF");
+
+        if (PdfSha256 is null)
+        {
+            throw new DomainException("A versão não tem hash de PDF; use SetPdfHash para gravar o primeiro.");
+        }
+
+        if (PdfSha256 == validHash)
+        {
+            throw new DomainException("O PDF não mudou (mesmo hash); não há revisão.");
+        }
+
+        PdfSha256 = validHash;
+        NeedsReanalysis = true;
+        AnalysisStatus = AnalysisStatus.Pending;
     }
 
     // Pede nova análise: volta para Pending e liga a flag até a próxima análise concluída
     public void MarkForReanalysis()
     {
-        if (AnalysisStatus == AnalysisStatus.InProgress)
-        {
-            throw new DomainException("Não é possível pedir reanálise com uma análise em andamento.");
-        }
-
+        EnsureNotInProgress();
         NeedsReanalysis = true;
         AnalysisStatus = AnalysisStatus.Pending;
     }
@@ -90,6 +118,14 @@ public sealed class NoteVersion : Entity
     {
         EnsureInProgress();
         AnalysisStatus = AnalysisStatus.Failed;
+    }
+
+    private void EnsureNotInProgress()
+    {
+        if (AnalysisStatus == AnalysisStatus.InProgress)
+        {
+            throw new DomainException("Operação não permitida com uma análise em andamento.");
+        }
     }
 
     private void EnsureInProgress()

@@ -3,7 +3,7 @@ using NtRadar.Domain.Enums;
 
 namespace NtRadar.Domain.Entities;
 
-// Análise por IA de uma versão; Content é o JSON bruto devolvido pelo provedor (mapeado como JSONB na T-103)
+// Análise por IA de uma versão; Content é o objeto JSON bruto devolvido pelo provedor (mapeado como JSONB na T-103)
 public sealed class Analysis : Entity
 {
     // Construtor para o EF Core (T-103)
@@ -38,7 +38,7 @@ public sealed class Analysis : Entity
         return new Analysis(
             Guard.NotEmpty(noteVersionId, "Versão da análise"),
             Guard.NotBlank(aiModel, "Modelo de IA"),
-            Guard.Json(content, "Conteúdo da análise"),
+            Guard.JsonObject(content, "Conteúdo da análise"),
             Guard.Defined(impact, "Impacto"),
             Guard.NotDefault(generatedAt, "Data de geração"));
     }
