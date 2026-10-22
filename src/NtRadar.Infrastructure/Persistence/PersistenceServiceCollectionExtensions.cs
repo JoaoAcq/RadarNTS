@@ -29,6 +29,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<ITechnicalNoteRepository, TechnicalNoteRepository>();
         services.AddScoped<INoteVersionRepository, NoteVersionRepository>();
         services.AddScoped<IMilestoneRepository, MilestoneRepository>();
+        services.AddScoped<IAnalysisRepository, AnalysisRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;

@@ -175,6 +175,10 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
     [InlineData(typeof(TechnicalNote), nameof(TechnicalNote.CategoryId), "category_id")]
     [InlineData(typeof(NoteVersion), nameof(NoteVersion.PdfSha256), "pdf_sha256")]
     [InlineData(typeof(NoteVersion), nameof(NoteVersion.NeedsReanalysis), "needs_reanalysis")]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.AnalysisStartedAt), "analysis_started_at")]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.AnalysisAttempts), "analysis_attempts")]
+    [InlineData(typeof(NoteVersion), nameof(NoteVersion.RequiresMilestoneReview), "requires_milestone_review")]
+    [InlineData(typeof(Milestone), nameof(Milestone.SourcePage), "source_page")]
     [InlineData(typeof(Analysis), nameof(Analysis.AiModel), "ai_model")]
     [InlineData(typeof(Milestone), nameof(Milestone.SourceExcerpt), "source_excerpt")]
     public void Property_IsMappedToExpectedColumn(Type entityType, string propertyName, string expectedColumn)

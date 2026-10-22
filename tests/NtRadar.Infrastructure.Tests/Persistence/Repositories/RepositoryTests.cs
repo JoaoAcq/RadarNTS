@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Domain.Entities;
@@ -191,6 +192,130 @@ public sealed class RepositoryTests : IDisposable
         await SeedNoteAsync();
 
         Assert.Empty(await new NoteVersionRepository(_context).ListKnownAsync([]));
+    }
+
+    // ---------- Análise (T-303) ----------
+
+    [Fact]
+    public async Task NoteVersionRepository_ListPendingAnalysisAsync_ReturnsPendingVersionsMostRecentFirstUpToTheLimit()
+    {
+        (TechnicalNote note, NoteVersion oldest) = await SeedNoteAsync("2026.007", "NFE", "1.00");
+        NoteVersion newest = NoteVersion.Create(note.Id, "1.20", PublishedOn.AddMonths(2), PdfUrl, null);
+        NoteVersion middle = NoteVersion.Create(note.Id, "1.10", PublishedOn.AddMonths(1), PdfUrl, null);
+        NoteVersion completed = NoteVersion.Create(note.Id, "1.30", PublishedOn.AddMonths(3), PdfUrl, null);
+        completed.StartAnalysis(DateTimeOffset.UtcNow);
+        completed.CompleteAnalysis();
+        _context.AddRange(newest, middle, completed);
+        await _context.SaveChangesAsync();
+
+        await using NtRadarDbContext other = NewContext();
+        NoteVersionRepository repository = new(other);
+        IReadOnlyList<PendingAnalysis> pending = await repository.ListPendingAnalysisAsync(2);
+
+        Assert.Equal([newest.Id, middle.Id], pending.Select(p => p.NoteVersionId));
+        Assert.Equal(new PendingAnalysis(newest.Id, "NFE", "2026.007", "Nota Técnica 2026.007", "1.20", PdfUrl), pending[0]);
+        Assert.Equal(3, (await repository.ListPendingAnalysisAsync(10)).Count);
+        Assert.DoesNotContain(oldest.Id, pending.Select(p => p.NoteVersionId));
+
+        // Retrato só de leitura: nada fica rastreado no contexto
+        Assert.Empty(other.ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task NoteVersionRepository_ListPendingAnalysisAsync_PutsVersionsWithFewerAttemptsFirst()
+    {
+        (TechnicalNote note, NoteVersion retried) = await SeedNoteAsync("2026.007", "NFE", "1.00");
+        retried.StartAnalysis(DateTimeOffset.UtcNow);
+        retried.ResetAnalysis();
+        NoteVersion older = NoteVersion.Create(note.Id, "0.90", PublishedOn.AddMonths(-6), PdfUrl, null);
+        _context.Add(older);
+        await _context.SaveChangesAsync();
+
+        await using NtRadarDbContext other = NewContext();
+        IReadOnlyList<PendingAnalysis> pending = await new NoteVersionRepository(other).ListPendingAnalysisAsync(10);
+
+        Assert.Equal([older.Id, retried.Id], pending.Select(p => p.NoteVersionId));
+    }
+
+    [Fact]
+    public async Task NoteVersionAndMilestone_ReviewStateAttemptsAndSourcePage_RoundTrip()
+    {
+        (_, NoteVersion version) = await SeedNoteAsync();
+        version.StartAnalysis(DateTimeOffset.UtcNow);
+        version.CompleteAnalysis(requiresMilestoneReview: true);
+        Milestone milestone = Milestone.Create(version.Id, new DateOnly(2026, 12, 1), MilestoneType.Homologation, "Homologação", "trecho", sourcePage: 4);
+        _context.Add(milestone);
+        await _context.SaveChangesAsync();
+
+        await using NtRadarDbContext reading = NewContext();
+        NoteVersion savedVersion = await reading.NoteVersions.SingleAsync(v => v.Id == version.Id);
+        Assert.True(savedVersion.RequiresMilestoneReview);
+        Assert.Equal(0, savedVersion.AnalysisAttempts);
+        Assert.Equal(4, (await reading.Milestones.SingleAsync()).SourcePage);
+    }
+
+    [Fact]
+    public async Task NoteVersionRepository_ListStuckAnalysisAsync_ReturnsOnlyOldInProgressVersionsTracked()
+    {
+        DateTimeOffset now = new(2026, 10, 22, 12, 0, 0, TimeSpan.Zero);
+        (TechnicalNote note, NoteVersion stuck) = await SeedNoteAsync("2026.007", "NFE", "1.00");
+        stuck.StartAnalysis(now.AddHours(-2));
+        NoteVersion running = NoteVersion.Create(note.Id, "1.10", PublishedOn, PdfUrl, null);
+        running.StartAnalysis(now.AddMinutes(-5));
+        _context.Add(running);
+        await _context.SaveChangesAsync();
+
+        await using (NtRadarDbContext recovering = NewContext())
+        {
+            IReadOnlyList<NoteVersion> found = await new NoteVersionRepository(recovering).ListStuckAnalysisAsync(now.AddMinutes(-30));
+
+            NoteVersion single = Assert.Single(found);
+            Assert.Equal(stuck.Id, single.Id);
+            Assert.Equal(now.AddHours(-2), single.AnalysisStartedAt);
+
+            // Rastreada: a mudança de estado é gravada pela unidade de trabalho
+            single.ResetAnalysis();
+            await new UnitOfWork(recovering).SaveChangesAsync();
+        }
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal(AnalysisStatus.Pending, (await reading.NoteVersions.SingleAsync(v => v.Id == stuck.Id)).AnalysisStatus);
+    }
+
+    [Fact]
+    public async Task AnalysisRepository_Add_IsPersistedBySaveChanges()
+    {
+        (_, NoteVersion version) = await SeedNoteAsync();
+        Analysis analysis = Analysis.Create(version.Id, "modelo", "{\"headline\":\"Título\"}", ImpactLevel.Medium, DateTimeOffset.UtcNow);
+
+        new AnalysisRepository(_context).Add(analysis);
+        await new UnitOfWork(_context).SaveChangesAsync();
+
+        await using NtRadarDbContext reading = NewContext();
+        Analysis saved = await reading.Analyses.SingleAsync();
+        Assert.Equal(analysis.Id, saved.Id);
+        Assert.Equal("{\"headline\":\"Título\"}", saved.Content);
+    }
+
+    [Fact]
+    public async Task MilestoneRepository_Remove_DeletesAMilestoneLoadedWithoutTracking()
+    {
+        (_, NoteVersion version) = await SeedNoteAsync();
+        Milestone replaced = Milestone.Create(version.Id, new DateOnly(2026, 12, 1), MilestoneType.Homologation, "Homologação", "trecho");
+        Milestone kept = Milestone.Create(version.Id, new DateOnly(2026, 12, 2), MilestoneType.Production, "Produção", null);
+        _context.AddRange(replaced, kept);
+        await _context.SaveChangesAsync();
+
+        await using (NtRadarDbContext editing = NewContext())
+        {
+            MilestoneRepository repository = new(editing);
+            Milestone loaded = (await repository.ListByVersionsAsync([version.Id])).Single(m => m.Id == replaced.Id);
+            repository.Remove(loaded);
+            await new UnitOfWork(editing).SaveChangesAsync();
+        }
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal(kept.Id, (await reading.Milestones.SingleAsync()).Id);
     }
 
     // ---------- Marcos ----------

@@ -291,9 +291,36 @@ public class MilestoneTimelineTests
         Assert.Empty(MilestoneTimeline.Effective([v100, v110, v120], [oldProduction]));
     }
 
+    // Review da T-303: a IA devolveu marcos, mas nenhum trecho foi achado no PDF (todos descartados):
+    // a versão concluída fica "a revisar" e não decide, para o Cronograma não perder os marcos da versão anterior
+    [Fact]
+    public void Effective_NewestVersionCompletedRequiringMilestoneReview_KeepsPreviousMilestones()
+    {
+        NoteVersion v100 = Version("1.00", new DateOnly(2026, 6, 1));
+        NoteVersion v110 = Version("1.10", new DateOnly(2026, 9, 1));
+        v110.StartAnalysis(DateTimeOffset.UtcNow);
+        v110.CompleteAnalysis(requiresMilestoneReview: true);
+        Milestone oldProduction = CreateMilestone(v100, Production, MilestoneType.Production);
+
+        Assert.Equal([oldProduction], MilestoneTimeline.Effective([v100, v110], [oldProduction]));
+    }
+
+    [Fact]
+    public void Effective_VersionRequiringReviewWithItsOwnMilestones_UsesThem()
+    {
+        NoteVersion v100 = Version("1.00", new DateOnly(2026, 6, 1));
+        NoteVersion v110 = Version("1.10", new DateOnly(2026, 9, 1));
+        v110.StartAnalysis(DateTimeOffset.UtcNow);
+        v110.CompleteAnalysis(requiresMilestoneReview: true);
+        Milestone oldProduction = CreateMilestone(v100, Production, MilestoneType.Production);
+        Milestone ownPrevious = CreateMilestone(v110, new DateOnly(2027, 4, 1), MilestoneType.Production);
+
+        Assert.Equal([ownPrevious], MilestoneTimeline.Effective([v100, v110], [oldProduction, ownPrevious]));
+    }
+
     private static void Completed(NoteVersion version)
     {
-        version.StartAnalysis();
+        version.StartAnalysis(DateTimeOffset.UtcNow);
         version.CompleteAnalysis();
     }
 
@@ -302,10 +329,10 @@ public class MilestoneTimelineTests
         switch (status)
         {
             case AnalysisStatus.InProgress:
-                version.StartAnalysis();
+                version.StartAnalysis(DateTimeOffset.UtcNow);
                 break;
             case AnalysisStatus.Failed:
-                version.StartAnalysis();
+                version.StartAnalysis(DateTimeOffset.UtcNow);
                 version.FailAnalysis();
                 break;
         }

@@ -19,6 +19,9 @@ public sealed class MilestoneConfiguration : IEntityTypeConfiguration<Milestone>
 
         // Trecho do PDF de onde a IA tirou a data; nulo no cadastro manual
         builder.Property(milestone => milestone.SourceExcerpt);
+
+        // Página do PDF onde o trecho foi achado (T-303); nula sem trecho
+        builder.Property(milestone => milestone.SourcePage);
         builder.Property(milestone => milestone.IsManuallyCorrected).IsRequired();
 
         // Restrict: marcos (inclusive os corrigidos à mão) são histórico da versão; a substituição é regra do domínio

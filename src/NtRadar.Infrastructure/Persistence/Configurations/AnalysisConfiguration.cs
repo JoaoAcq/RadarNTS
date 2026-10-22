@@ -15,7 +15,7 @@ public sealed class AnalysisConfiguration : IEntityTypeConfiguration<Analysis>
 
         builder.Property(analysis => analysis.AiModel).IsRequired();
 
-        // Objeto JSON bruto devolvido pela IA (validado no domínio), gravado como JSONB
+        // Conteúdo validado da análise (NoteAnalysisContentJson, T-303; objeto JSON conferido no domínio), gravado como JSONB
         builder.Property(analysis => analysis.Content).IsRequired().HasColumnType("jsonb");
 
         builder.Property(analysis => analysis.Impact).IsRequired().HasConversion<int>();

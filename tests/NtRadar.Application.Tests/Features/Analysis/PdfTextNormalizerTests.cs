@@ -91,4 +91,24 @@ public class PdfTextNormalizerTests
 
         Assert.Equal("a partir de 01/10/2026 em produção", text);
     }
+
+    // T-303: chave de busca do trecho de origem (só para comparar)
+    [Theory]
+    [InlineData("  Ambiente de\nHOMOLOGAÇÃO ", "ambiente de homologacao")]
+    [InlineData("homolo-\ngação", "homologacao")]
+    [InlineData("homolo-  gação", "homologacao")]
+    [InlineData("NF-e", "nfe")]
+    [InlineData("data ﬁnal", "data final")]
+    [InlineData("a​b­c", "abc")]
+    [InlineData("a - b", "a b")]
+    public void SearchKey_FoldsCaseAccentsHyphenationAndCompatibilityForms(string text, string expected)
+    {
+        Assert.Equal(expected, PdfTextNormalizer.SearchKey(text));
+    }
+
+    [Fact]
+    public void SearchKey_Null_Throws()
+    {
+        Assert.Throws<ArgumentNullException>(() => PdfTextNormalizer.SearchKey(null!));
+    }
 }

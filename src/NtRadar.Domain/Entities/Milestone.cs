@@ -35,14 +35,32 @@ public sealed class Milestone : Entity
 
     public bool IsManuallyCorrected { get; private set; }
 
-    public static Milestone Create(Guid noteVersionId, DateOnly date, MilestoneType type, string description, string? sourceExcerpt)
+    // Página do PDF (a partir de 1) onde o trecho de origem foi achado (T-303); nula sem trecho ou quando não informada
+    public int? SourcePage { get; private set; }
+
+    public static Milestone Create(
+        Guid noteVersionId,
+        DateOnly date,
+        MilestoneType type,
+        string description,
+        string? sourceExcerpt,
+        int? sourcePage = null)
     {
+        string? excerpt = Guard.OptionalText(sourceExcerpt);
+        if (sourcePage is not null && (sourcePage < 1 || excerpt is null))
+        {
+            throw new DomainException("A página de origem do marco deve ser maior que zero e só vale com o trecho de origem.");
+        }
+
         return new Milestone(
             Guard.NotEmpty(noteVersionId, "Versão do marco"),
             Guard.NotDefault(date, "Data do marco"),
             Guard.Defined(type, "Tipo do marco"),
             Guard.NotBlank(description, "Descrição do marco"),
-            Guard.OptionalText(sourceExcerpt));
+            excerpt)
+        {
+            SourcePage = sourcePage,
+        };
     }
 
     // Correção manual: valida tudo antes de alterar e preserva o trecho de origem

@@ -179,7 +179,7 @@ public class CollectionServiceTests
     public async Task RunAsync_RepublishedPdf_RevisesVersionAndMarksForReanalysis()
     {
         NoteVersion existing = SeedVersion();
-        existing.StartAnalysis();
+        existing.StartAnalysis(DateTimeOffset.UtcNow);
         existing.CompleteAnalysis();
         _downloader.Serve(PdfUrl, "%PDF-1.4 corrigido");
         CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication()));
@@ -197,7 +197,7 @@ public class CollectionServiceTests
     public async Task RunAsync_RevisionWithAnalysisInProgress_IsSkippedAndOthersContinue()
     {
         NoteVersion existing = SeedVersion();
-        existing.StartAnalysis();
+        existing.StartAnalysis(DateTimeOffset.UtcNow);
         string originalHash = existing.PdfSha256!;
         _downloader.Serve(PdfUrl, "%PDF-1.4 corrigido");
         CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication(), Publication(number: "2026.008")));

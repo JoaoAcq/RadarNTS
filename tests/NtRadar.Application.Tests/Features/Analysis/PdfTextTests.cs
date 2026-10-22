@@ -127,6 +127,52 @@ public class PdfTextTests
         Assert.Equal(2, text.FindPageNumber("01/10/2026"));
     }
 
+    // Revisão da T-301: a IA devolve a palavra inteira, o PDF a quebrou com hífen no fim da linha
+    [Fact]
+    public void FindPageNumber_ToleratesLineBreakHyphenation()
+    {
+        var text = new PdfText(
+        [
+            new PdfPage(1, "Introdução"),
+            new PdfPage(2, "O ambiente de homolo-\ngação estará disponível em 01/09/2026."),
+        ]);
+
+        Assert.Equal(2, text.FindPageNumber("ambiente de homologação estará disponível em 01/09/2026"));
+        Assert.Equal(2, text.FindPageNumber("ambiente de homolo- gação estará disponível"));
+    }
+
+    [Fact]
+    public void FindPageNumber_KeepsMatchingRealHyphensBrokenAtTheLineEnd()
+    {
+        var text = new PdfText([new PdfPage(1, "Leiaute da NF-\ne versão 4.00 a partir de 01/09/2026.")]);
+
+        Assert.Equal(1, text.FindPageNumber("Leiaute da NF-e versão 4.00"));
+    }
+
+    [Fact]
+    public void FindPageNumber_IgnoresAccentDifferences()
+    {
+        var text = TwoPages();
+
+        Assert.Equal(1, text.FindPageNumber("Ambiente de homologacao: 01/09/2026"));
+        Assert.Equal(2, text.FindPageNumber("PRODUCAO a partir de 01/10/2026"));
+    }
+
+    [Fact]
+    public void FindPageNumber_ToleratesCompatibilityForms()
+    {
+        // Ligadura "ﬁ" do PDF e o mesmo texto já normalizado (NFKC) pelo prompt
+        var text = new PdfText([new PdfPage(1, "Data ﬁnal de produção: 01/10/2026")]);
+
+        Assert.Equal(1, text.FindPageNumber("Data final de produção: 01/10/2026"));
+    }
+
+    [Fact]
+    public void FindPageNumber_DifferentWords_StillNotFound()
+    {
+        Assert.Null(TwoPages().FindPageNumber("Ambiente de produção: 01/09/2026"));
+    }
+
     [Fact]
     public void GetPage_ReturnsPageByOneBasedNumber()
     {

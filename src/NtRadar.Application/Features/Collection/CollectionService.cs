@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Logging;
 using NtRadar.Application.Common;
 using NtRadar.Application.Interfaces;
-using NtRadar.Domain.Common;
 using NtRadar.Domain.Entities;
+using NtRadar.Domain.Enums;
 
 namespace NtRadar.Application.Features.Collection;
 
@@ -173,24 +173,23 @@ public sealed class CollectionService(
             {
                 NoteVersion version = await LoadVersionAsync(known!, cancellationToken);
                 NoteVersion.EnsureValidPublication(publication.PublishedOn, publication.PdfUrl);
-                try
+
+                // Conferido explicitamente (e não pela DomainException do Revise, que também cobre outros erros):
+                // análise em andamento adia a revisão sem alterar nada; o Worker vê Deferred no resumo e faz a
+                // varredura completa na próxima execução, que baixa o PDF de novo e refaz a revisão. Uma análise presa
+                // em InProgress (processo caiu) é devolvida a Pending pela própria análise (T-303, Analyzer:StuckAfter)
+                if (version.AnalysisStatus == AnalysisStatus.InProgress)
                 {
-                    version.Revise(pdf.Sha256);
-                }
-                catch (DomainException exception)
-                {
-                    // Análise em andamento: nada é alterado; o Worker vê Deferred no resumo e faz a varredura completa
-                    // na próxima execução, que baixa o PDF de novo e refaz a revisão
                     tally.Deferred++;
                     logger.LogInformation(
-                        "Fonte {SourceName}: revisão da NT {Number} versão {Version} adiada: {Reason}",
+                        "Fonte {SourceName}: revisão da NT {Number} versão {Version} adiada: análise em andamento.",
                         tally.SourceName,
                         publication.Number,
-                        publication.Version,
-                        exception.Message);
+                        publication.Version);
                     return;
                 }
 
+                version.Revise(pdf.Sha256);
                 UpdateListing(version, publication, listingChanged);
                 await unitOfWork.SaveChangesAsync(cancellationToken);
                 tally.Revised++;
@@ -271,30 +270,19 @@ public sealed class CollectionService(
         }
     }
 
-    // Executa com um timeout próprio, ligado ao token do chamador; o estouro do timeout vira TimeoutException
-    // (falha isolada da fonte ou da publicação), enquanto o cancelamento do chamador segue como cancelamento
-    private static async Task<T> WithTimeoutAsync<T>(
+    // Timeout próprio (fonte ou PDF); o estouro vira TimeoutException, o cancelamento do chamador segue como cancelamento
+    private static Task<T> WithTimeoutAsync<T>(
         Func<CancellationToken, Task<T>> action,
         TimeSpan timeout,
         string timeoutMessage,
         CancellationToken cancellationToken)
     {
-        using CancellationTokenSource timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutSource.CancelAfter(timeout);
-
-        try
-        {
-            return await action(timeoutSource.Token);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested && timeoutSource.IsCancellationRequested)
-        {
-            throw new TimeoutException(timeoutMessage, exception);
-        }
+        return OperationTimeout.RunAsync(action, timeout, timeoutMessage, cancellationToken);
     }
 
     private static bool IsCallerCancellation(Exception exception, CancellationToken cancellationToken)
     {
-        return exception is OperationCanceledException && cancellationToken.IsCancellationRequested;
+        return OperationTimeout.IsCallerCancellation(exception, cancellationToken);
     }
 
     private static string NormalizeCode(string categoryCode)

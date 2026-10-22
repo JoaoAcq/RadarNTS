@@ -51,20 +51,21 @@ public sealed class PdfText
     }
 
     // Número da página onde o trecho começa, ou null se não for encontrado.
-    // A comparação ignora diferenças de espaços/quebras de linha e de maiúsculas, porque a IA costuma devolver
-    // o trecho numa linha só; um trecho que atravessa a quebra de página devolve a página onde ele começa
+    // A comparação (PdfTextNormalizer.SearchKey) ignora diferenças de espaços/quebras de linha, maiúsculas, acentos,
+    // formas de compatibilidade (NFKC) e a hifenização de fim de linha, porque a IA costuma devolver o trecho numa linha
+    // só e com a palavra inteira; um trecho que atravessa a quebra de página devolve a página onde ele começa
     public int? FindPageNumber(string excerpt)
     {
         ArgumentNullException.ThrowIfNull(excerpt);
 
-        var compactExcerpt = PdfTextNormalizer.Compact(excerpt);
+        var compactExcerpt = PdfTextNormalizer.SearchKey(excerpt);
         if (compactExcerpt.Length == 0)
         {
             return null;
         }
 
         var index = _compactIndex ??= BuildCompactIndex();
-        var position = index.Text.IndexOf(compactExcerpt, StringComparison.OrdinalIgnoreCase);
+        var position = index.Text.IndexOf(compactExcerpt, StringComparison.Ordinal);
         if (position < 0)
         {
             return null;
@@ -92,7 +93,7 @@ public sealed class PdfText
         var offset = 0;
         for (var page = 0; page < _pages.Length; page++)
         {
-            var compactPage = PdfTextNormalizer.Compact(_pages[page].Text);
+            var compactPage = PdfTextNormalizer.SearchKey(_pages[page].Text);
             if (compactPage.Length > 0 && compactPages.Count > 0)
             {
                 offset++; // espaço que separa a página da anterior

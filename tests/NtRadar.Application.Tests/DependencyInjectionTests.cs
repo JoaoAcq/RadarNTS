@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
@@ -22,6 +23,9 @@ public class DependencyInjectionTests
         services.AddSingleton<INoteVersionRepository>(store);
         services.AddSingleton<IMilestoneRepository>(store);
         services.AddSingleton<IUnitOfWork>(store);
+        services.AddSingleton<IAnalysisRepository>(store);
+        services.AddSingleton<INoteAnalyzer>(new FakeNoteAnalyzer());
+        services.AddSingleton<IPdfTextExtractor>(new FakePdfTextExtractor());
         services.AddSingleton<IPdfDownloader>(new FakePdfDownloader());
         services.AddSingleton<INoteSourceScraper>(FakeScraper.Returning("nfe"));
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
@@ -34,5 +38,7 @@ public class DependencyInjectionTests
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<CategoryService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<TechnicalNoteService>());
         Assert.IsType<CollectionService>(scope.ServiceProvider.GetRequiredService<ICollectionService>());
+        Assert.IsType<AnalysisService>(scope.ServiceProvider.GetRequiredService<IAnalysisService>());
+        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 }

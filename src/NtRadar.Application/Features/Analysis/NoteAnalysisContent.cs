@@ -14,4 +14,8 @@ public sealed record NoteAnalysisContent(
     IReadOnlyList<string> KeyPoints,
     IReadOnlyList<AnalyzedMilestone> Milestones,
     DeveloperAnalysis DeveloperAnalysis,
-    IReadOnlyList<DocumentationReference> Documentation);
+    IReadOnlyList<DocumentationReference> Documentation)
+{
+    // Marcos da IA cujo trecho de origem não foi achado no PDF (preenchido pela análise, T-303; vazio na saída do parser)
+    public IReadOnlyList<UnverifiedMilestone> UnverifiedMilestones { get; init; } = [];
+}

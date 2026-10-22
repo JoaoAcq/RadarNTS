@@ -12,6 +12,7 @@ public class NoteVersionTests
     private static readonly Guid NoteId = Guid.NewGuid();
     private static readonly DateOnly PublishedOn = new(2026, 10, 1);
     private static readonly Uri PdfUrl = new("https://example.com/nt.pdf");
+    private static readonly DateTimeOffset StartedAt = new(2026, 10, 22, 12, 0, 0, TimeSpan.FromHours(-3));
 
     private static NoteVersion Version(string? version = "1.10", string? sha256 = HashA)
     {
@@ -118,16 +119,143 @@ public class NoteVersionTests
     {
         NoteVersion noteVersion = Version();
 
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         Assert.Equal(AnalysisStatus.InProgress, noteVersion.AnalysisStatus);
+    }
+
+    // T-303: o início da análise é gravado (em UTC) para recuperar análises presas em InProgress
+    [Fact]
+    public void StartAnalysis_RecordsStartInUtc()
+    {
+        NoteVersion noteVersion = Version();
+
+        noteVersion.StartAnalysis(StartedAt);
+
+        Assert.Equal(StartedAt, noteVersion.AnalysisStartedAt);
+        Assert.Equal(TimeSpan.Zero, noteVersion.AnalysisStartedAt!.Value.Offset);
+    }
+
+    [Fact]
+    public void StartAnalysis_DefaultStart_Throws()
+    {
+        NoteVersion noteVersion = Version();
+
+        Assert.Throws<DomainException>(() => noteVersion.StartAnalysis(default));
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+    }
+
+    [Fact]
+    public void Create_HasNoAnalysisStart()
+    {
+        Assert.Null(Version().AnalysisStartedAt);
+    }
+
+    [Fact]
+    public void ResetAnalysis_FromInProgress_ReturnsToPendingAndKeepsReanalysisFlag()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.MarkForReanalysis();
+        noteVersion.StartAnalysis(StartedAt);
+
+        noteVersion.ResetAnalysis();
+
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+        Assert.True(noteVersion.NeedsReanalysis);
+        Assert.Null(noteVersion.AnalysisStartedAt);
+    }
+
+    [Fact]
+    public void ResetAnalysis_WhenNotInProgress_Throws()
+    {
+        Assert.Throws<DomainException>(() => Version().ResetAnalysis());
+    }
+
+    [Fact]
+    public void CompleteAndFailAnalysis_ClearTheStart()
+    {
+        NoteVersion completed = Version();
+        completed.StartAnalysis(StartedAt);
+        completed.CompleteAnalysis();
+
+        NoteVersion failed = Version();
+        failed.StartAnalysis(StartedAt);
+        failed.FailAnalysis();
+
+        Assert.Null(completed.AnalysisStartedAt);
+        Assert.Null(failed.AnalysisStartedAt);
+    }
+
+    // Review da T-303: tentativas de análise (limite de tentativas transitórias) e marcos a revisar
+    [Fact]
+    public void StartAnalysis_CountsAttempts()
+    {
+        NoteVersion noteVersion = Version();
+        Assert.Equal(0, noteVersion.AnalysisAttempts);
+
+        noteVersion.StartAnalysis(StartedAt);
+        noteVersion.ResetAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
+
+        Assert.Equal(2, noteVersion.AnalysisAttempts);
+    }
+
+    [Fact]
+    public void CancelAnalysis_ReturnsToPendingWithoutCountingTheAttempt()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis(StartedAt);
+
+        noteVersion.CancelAnalysis();
+
+        Assert.Equal(AnalysisStatus.Pending, noteVersion.AnalysisStatus);
+        Assert.Equal(0, noteVersion.AnalysisAttempts);
+        Assert.Null(noteVersion.AnalysisStartedAt);
+        Assert.Throws<DomainException>(() => noteVersion.CancelAnalysis());
+    }
+
+    [Fact]
+    public void CompleteAnalysis_ResetsAttemptsAndStoresReviewFlag()
+    {
+        NoteVersion noteVersion = Version();
+        noteVersion.StartAnalysis(StartedAt);
+
+        noteVersion.CompleteAnalysis(requiresMilestoneReview: true);
+
+        Assert.Equal(0, noteVersion.AnalysisAttempts);
+        Assert.True(noteVersion.RequiresMilestoneReview);
+
+        noteVersion.MarkForReanalysis();
+        noteVersion.StartAnalysis(StartedAt);
+        noteVersion.CompleteAnalysis();
+        Assert.False(noteVersion.RequiresMilestoneReview);
+    }
+
+    [Fact]
+    public void ReviseAndMarkForReanalysis_RequeueAFailedVersionWithAttemptsReset()
+    {
+        NoteVersion revised = Version();
+        revised.StartAnalysis(StartedAt);
+        revised.FailAnalysis();
+        NoteVersion marked = Version();
+        marked.StartAnalysis(StartedAt);
+        marked.FailAnalysis();
+
+        revised.Revise(HashB);
+        marked.MarkForReanalysis();
+
+        Assert.All([revised, marked], version =>
+        {
+            Assert.Equal(AnalysisStatus.Pending, version.AnalysisStatus);
+            Assert.Equal(0, version.AnalysisAttempts);
+        });
     }
 
     [Fact]
     public void CompleteAnalysis_FromInProgress_GoesToCompleted()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         noteVersion.CompleteAnalysis();
 
@@ -138,7 +266,7 @@ public class NoteVersionTests
     public void FailAnalysis_FromInProgress_GoesToFailed()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         noteVersion.FailAnalysis();
 
@@ -149,10 +277,10 @@ public class NoteVersionTests
     public void StartAnalysis_AfterFailure_IsAllowed()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.FailAnalysis();
 
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         Assert.Equal(AnalysisStatus.InProgress, noteVersion.AnalysisStatus);
     }
@@ -161,19 +289,19 @@ public class NoteVersionTests
     public void StartAnalysis_WhenInProgress_Throws()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
-        Assert.Throws<DomainException>(() => noteVersion.StartAnalysis());
+        Assert.Throws<DomainException>(() => noteVersion.StartAnalysis(StartedAt));
     }
 
     [Fact]
     public void StartAnalysis_WhenCompleted_Throws()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.CompleteAnalysis();
 
-        Assert.Throws<DomainException>(() => noteVersion.StartAnalysis());
+        Assert.Throws<DomainException>(() => noteVersion.StartAnalysis(StartedAt));
     }
 
     [Fact]
@@ -192,7 +320,7 @@ public class NoteVersionTests
     public void MarkForReanalysis_AfterCompleted_SetsFlagAndReturnsToPending()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.CompleteAnalysis();
 
         noteVersion.MarkForReanalysis();
@@ -205,7 +333,7 @@ public class NoteVersionTests
     public void MarkForReanalysis_WhenInProgress_Throws()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         Assert.Throws<DomainException>(() => noteVersion.MarkForReanalysis());
     }
@@ -215,7 +343,7 @@ public class NoteVersionTests
     {
         NoteVersion noteVersion = Version();
         noteVersion.MarkForReanalysis();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         noteVersion.CompleteAnalysis();
 
@@ -272,7 +400,7 @@ public class NoteVersionTests
     public void Revise_DifferentHash_SwapsHashAndMarksForReanalysis()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.CompleteAnalysis();
 
         noteVersion.Revise(HashB.ToUpperInvariant());
@@ -286,7 +414,7 @@ public class NoteVersionTests
     public void Revise_WhenAnalysisInProgress_ThrowsAndKeepsHash()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         Assert.Throws<DomainException>(() => noteVersion.Revise(HashB));
         Assert.Equal(HashA, noteVersion.PdfSha256);
@@ -298,7 +426,7 @@ public class NoteVersionTests
     public void Revise_InvalidHash_ThrowsAndKeepsState()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.CompleteAnalysis();
 
         Assert.Throws<DomainException>(() => noteVersion.Revise("123"));
@@ -330,7 +458,7 @@ public class NoteVersionTests
     public void Revise_WhenAnalysisInProgress_MessageDoesNotMentionReanalysisRequest()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         DomainException exception = Assert.Throws<DomainException>(() => noteVersion.Revise(HashB));
 
@@ -353,7 +481,7 @@ public class NoteVersionTests
     public void MarkForReanalysis_FromFailed_SetsFlagAndReturnsToPending()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.FailAnalysis();
 
         noteVersion.MarkForReanalysis();
@@ -367,7 +495,7 @@ public class NoteVersionTests
     {
         NoteVersion noteVersion = Version();
         noteVersion.MarkForReanalysis();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
 
         noteVersion.FailAnalysis();
 
@@ -378,7 +506,7 @@ public class NoteVersionTests
     public void UpdatePublication_ChangesUrlAndDateWithoutTouchingAnalysis()
     {
         NoteVersion noteVersion = Version();
-        noteVersion.StartAnalysis();
+        noteVersion.StartAnalysis(StartedAt);
         noteVersion.CompleteAnalysis();
         Uri movedUrl = new("https://example.com/nova-url.pdf");
 

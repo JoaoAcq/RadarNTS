@@ -32,4 +32,10 @@ public sealed class MilestoneRepository(NtRadarDbContext context) : IMilestoneRe
     {
         context.Milestones.Add(milestone);
     }
+
+    // Remove anexa o marco como Deleted mesmo que tenha vindo sem rastreamento (ListByVersionsAsync)
+    public void Remove(Milestone milestone)
+    {
+        context.Milestones.Remove(milestone);
+    }
 }

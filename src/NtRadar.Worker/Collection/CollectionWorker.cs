@@ -2,7 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Worker.Analysis;
 
 namespace NtRadar.Worker.Collection;
 
@@ -11,14 +13,22 @@ namespace NtRadar.Worker.Collection;
 // próprio (DbContext novo). Nenhuma exceção derruba o host: a falha é registrada no log e o próximo tick tenta de novo.
 // A varredura completa é decidida pelo relógio (FullSweepPolicy) e só conta como feita quando a execução termina;
 // ela também é forçada na execução seguinte a uma que adiou revisões (análise em andamento), para refazê-las logo.
+// Análise por IA (T-303): com Analyzer:Enabled, cada execução analisa as versões pendentes logo depois da coleta, num
+// escopo próprio (escolha mais simples que um segundo laço: as versões novas são analisadas assim que coletadas e há
+// um único lugar para ligar/desligar nos testes). A falha da coleta não impede a análise, e vice-versa. Depois de um
+// limite do provedor (RateLimited) a análise fica parada até passar o RetryAfter informado.
 public sealed class CollectionWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<CollectorOptions> options,
+    IOptions<AnalyzerOptions> analyzerOptions,
     TimeProvider timeProvider,
     ILogger<CollectionWorker> logger) : BackgroundService
 {
     // Só o laço do worker acessa (uma execução por vez)
     private DateTimeOffset? _lastFullSweep;
+
+    // Antes deste instante a análise não roda (limite do provedor com Retry-After)
+    private DateTimeOffset? _analysisNotBefore;
 
     // Ligado quando a última execução adiou revisões: a próxima faz a varredura completa
     private bool _retryDeferredRevisions;
@@ -37,6 +47,19 @@ public sealed class CollectionWorker(
             settings.InitialDelay,
             settings.Interval,
             settings.FullSweepInterval);
+
+        AnalyzerOptions analyzer = analyzerOptions.Value;
+        if (analyzer.Enabled == true)
+        {
+            logger.LogInformation(
+                "Análise por IA ligada: até {MaxVersions} versões depois de cada coleta; análise presa volta a Pending depois de {StuckAfter}.",
+                analyzer.MaxVersionsPerRun,
+                analyzer.StuckAfter);
+        }
+        else
+        {
+            logger.LogInformation("Análise por IA desligada (Analyzer:Enabled = false ou sem NoteAnalyzer:ApiKey).");
+        }
 
         try
         {
@@ -91,6 +114,57 @@ public sealed class CollectionWorker(
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Execução da coleta falhou; nova tentativa no próximo intervalo.");
+        }
+
+        await RunAnalysisAsync(settings, analyzerOptions.Value, stoppingToken);
+    }
+
+    private async Task RunAnalysisAsync(CollectorOptions collector, AnalyzerOptions analyzer, CancellationToken stoppingToken)
+    {
+        if (analyzer.Enabled != true)
+        {
+            return;
+        }
+
+        DateTimeOffset startedAt = timeProvider.GetUtcNow();
+        if (_analysisNotBefore is { } notBefore && startedAt < notBefore)
+        {
+            logger.LogInformation("Análise por IA adiada até {NotBefore} (limite do provedor).", notBefore);
+            return;
+        }
+
+        AnalysisRunOptions runOptions = new(analyzer.MaxVersionsPerRun, analyzer.StuckAfter)
+        {
+            PdfTimeout = collector.PdfTimeout,
+            MaxAttempts = analyzer.MaxAttempts,
+        };
+
+        try
+        {
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+            IAnalysisService analysis = scope.ServiceProvider.GetRequiredService<IAnalysisService>();
+
+            AnalysisRunSummary summary = await analysis.AnalyzePendingAsync(runOptions, stoppingToken);
+
+            _analysisNotBefore = summary is { StopReason: AnalysisRunStopReason.RateLimited, RetryAfter: { } retryAfter }
+                ? timeProvider.GetUtcNow() + retryAfter
+                : null;
+
+            logger.LogInformation(
+                "Análise por IA concluída em {Elapsed}: {Completed} concluídas, {Failed} com falha, {Retried} adiadas, {Recovered} recuperadas, " +
+                "{MilestonesCreated} marcos gravados, {MilestonesDiscarded} descartados; parada: {StopReason}.",
+                timeProvider.GetUtcNow() - startedAt,
+                summary.Completed,
+                summary.Failed,
+                summary.Retried,
+                summary.Recovered,
+                summary.MilestonesCreated,
+                summary.MilestonesDiscarded,
+                summary.StopReason);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Execução da análise por IA falhou; nova tentativa depois da próxima coleta.");
         }
     }
 

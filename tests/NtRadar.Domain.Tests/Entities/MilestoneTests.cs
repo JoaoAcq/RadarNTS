@@ -79,6 +79,30 @@ public class MilestoneTests
         Assert.True(milestone.IsManuallyCorrected);
     }
 
+    // Review da T-303: página do PDF onde o trecho de origem foi achado
+    [Fact]
+    public void Create_WithSourcePage_StoresIt()
+    {
+        Milestone milestone = Milestone.Create(VersionId, Date, MilestoneType.Production, "Produção", "trecho", sourcePage: 3);
+
+        Assert.Equal(3, milestone.SourcePage);
+        Assert.Null(Create().SourcePage);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Create_NonPositiveSourcePage_Throws(int page)
+    {
+        Assert.Throws<DomainException>(() => Milestone.Create(VersionId, Date, MilestoneType.Production, "Produção", "trecho", page));
+    }
+
+    [Fact]
+    public void Create_SourcePageWithoutExcerpt_Throws()
+    {
+        Assert.Throws<DomainException>(() => Milestone.Create(VersionId, Date, MilestoneType.Production, "Produção", null, 2));
+    }
+
     [Fact]
     public void Correct_KeepsSourceExcerpt()
     {

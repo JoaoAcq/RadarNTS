@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Interfaces;
 using NtRadar.Domain.Entities;
+using NtRadar.Domain.Enums;
 
 namespace NtRadar.Infrastructure.Persistence.Repositories;
 
@@ -46,6 +48,33 @@ public sealed class NoteVersionRepository(NtRadarDbContext context) : INoteVersi
                     version.PublishedOn,
                     note.Id,
                     version.Id))
+            .ToListAsync(cancellationToken);
+    }
+
+    // Análise (T-303): retrato das versões Pending com a identificação da NT, menos tentativas primeiro (uma versão que
+    // falha de forma transitória não trava a fila), depois as publicadas mais recentemente (Id como desempate estável); sem rastreamento, a análise recarrega cada versão por GetByIdAsync
+    public async Task<IReadOnlyList<PendingAnalysis>> ListPendingAnalysisAsync(int limit, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
+
+        return await (
+                from version in context.NoteVersions.AsNoTracking()
+                join note in context.TechnicalNotes.AsNoTracking() on version.TechnicalNoteId equals note.Id
+                join category in context.Categories.AsNoTracking() on note.CategoryId equals category.Id
+                where version.AnalysisStatus == AnalysisStatus.Pending
+                orderby version.AnalysisAttempts, version.PublishedOn descending, version.Id
+                select new PendingAnalysis(version.Id, category.Code, note.Number, note.Title, version.Version, version.PdfUrl))
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+
+    // Análises presas: InProgress iniciadas antes do limite (ou sem início gravado, ex.: linhas anteriores à T-303)
+    // Rastreadas: a análise as devolve a Pending e o SaveChanges grava
+    public async Task<IReadOnlyList<NoteVersion>> ListStuckAnalysisAsync(DateTimeOffset startedBefore, CancellationToken cancellationToken = default)
+    {
+        return await context.NoteVersions
+            .Where(version => version.AnalysisStatus == AnalysisStatus.InProgress
+                && (version.AnalysisStartedAt == null || version.AnalysisStartedAt < startedBefore))
             .ToListAsync(cancellationToken);
     }
 

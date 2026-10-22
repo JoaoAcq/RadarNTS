@@ -49,6 +49,62 @@ public static class PdfTextNormalizer
         return CollapseWhitespace(text);
     }
 
+    // Chave de busca do trecho de origem (T-303, revisão da T-301), aplicada igual ao texto do PDF e ao trecho da IA:
+    // forma compacta (espaços colapsados, sem invisíveis), NFKC (ligaduras e formas de largura total, como o prompt envia),
+    // sem acentos, em minúsculas e sem hífens, juntando a palavra quebrada no fim da linha ("homolo-\ngação" e
+    // "homologação" dão a mesma chave; "NF-\ne" e "NF-e" também). Só serve para comparar, nunca para exibir
+    public static string SearchKey(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+
+        var decomposed = text.Normalize(NormalizationForm.FormKC).Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder(decomposed.Length);
+        var pendingSpace = false;
+        var afterHyphen = false;
+
+        foreach (var character in decomposed)
+        {
+            if (char.IsWhiteSpace(character))
+            {
+                // Espaço/quebra logo depois de um hífen é a quebra de linha da hifenização: a palavra continua
+                if (!afterHyphen && builder.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            if (IsInvisible(character) || CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            if (IsHyphen(character))
+            {
+                afterHyphen = true;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            afterHyphen = false;
+            builder.Append(char.ToLowerInvariant(character));
+        }
+
+        return builder.ToString();
+    }
+
+    // Hífen comum e as variantes Unicode de hífen (o hífen condicional já é removido como invisível)
+    private static bool IsHyphen(char character)
+    {
+        return character is '-' or '‐' or '‑';
+    }
+
     // Colapsa espaços em um só, remove caracteres invisíveis e apara as pontas
     private static string CollapseWhitespace(string text)
     {

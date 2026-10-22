@@ -14,6 +14,8 @@ namespace NtRadar.Domain.Services;
 //   e nenhum marco de versão anterior é devolvido
 // - Versão com análise concluída (Completed) e sem marcos também decide: a IA concluiu que não há datas,
 //   então o Cronograma fica sem marcos para a NT (os da versão anterior seriam obsoletos)
+// - Exceção (review da T-303): versão concluída com RequiresMilestoneReview (a IA devolveu marcos, mas nenhum trecho foi
+//   achado no PDF) e sem marcos não decide: é tratada como Pending e os marcos da versão anterior continuam vigentes
 // - Versão sem marcos e com análise Pending, InProgress ou Failed não decide: os marcos da versão anterior
 //   continuam vigentes até a análise terminar, para o Cronograma não ficar vazio por falta de análise
 // - Marcos corrigidos à mão seguem a mesma regra: a correção vale para a versão em que foi feita,
@@ -47,7 +49,8 @@ public static class MilestoneTimeline
         NoteVersion? effectiveVersion = versionList
             .OrderByDescending(version => version.PublishedOn)
             .ThenByDescending(version => version.Version, StringComparer.Ordinal)
-            .FirstOrDefault(version => milestonesByVersion[version.Id].Any() || version.AnalysisStatus == AnalysisStatus.Completed);
+            .FirstOrDefault(version => milestonesByVersion[version.Id].Any()
+                || (version.AnalysisStatus == AnalysisStatus.Completed && !version.RequiresMilestoneReview));
 
         // Nenhuma versão decidiu, ou a que decidiu foi concluída sem marcos
         if (effectiveVersion is null)

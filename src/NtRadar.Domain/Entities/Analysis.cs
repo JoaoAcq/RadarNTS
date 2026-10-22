@@ -3,7 +3,9 @@ using NtRadar.Domain.Enums;
 
 namespace NtRadar.Domain.Entities;
 
-// Análise por IA de uma versão; Content é o objeto JSON bruto devolvido pelo provedor (mapeado como JSONB na T-103)
+// Análise por IA de uma versão; Content é o objeto JSON do conteúdo já validado pela Application (T-303: só com os
+// marcos cujo trecho foi achado no PDF), não a resposta bruta do provedor; mapeado como JSONB na T-103.
+// Uma versão pode ter várias análises (reanálises); a mais recente (GeneratedAt) é a vigente
 public sealed class Analysis : Entity
 {
     // Construtor para o EF Core (T-103)

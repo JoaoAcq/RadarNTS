@@ -11,4 +11,9 @@ public interface IMilestoneRepository
     Task<IReadOnlyList<Milestone>> ListByVersionsAsync(IReadOnlyCollection<Guid> noteVersionIds, CancellationToken cancellationToken = default);
 
     void Add(Milestone milestone);
+
+    // Marca para apagar (vale também para um marco obtido por ListByVersionsAsync, sem rastreamento).
+    // Uso restrito à análise (T-303): marcos da IA não corrigidos da própria versão reanalisada, substituídos pelos novos
+    // (o conteúdo da análise anterior continua gravado em JSONB, com os marcos dela)
+    void Remove(Milestone milestone);
 }

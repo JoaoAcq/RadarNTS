@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace NtRadar.Application.Features.Analysis;
 
@@ -9,9 +10,11 @@ namespace NtRadar.Application.Features.Analysis;
 // primeira página com texto couber, entra o começo dela. Quando algo fica de fora, a mensagem avisa a IA (páginas incluídas
 // e total) para que ela não invente o conteúdo ausente. Os marcadores de página não contam no limite.
 // Prompt injection: o texto do PDF vai entre TextStartDelimiter e TextEndDelimiter, a instrução de sistema diz que esse
-// trecho é dado não confiável, e qualquer ocorrência dos delimitadores dentro do PDF é neutralizada antes de montar o bloco.
+// trecho é dado não confiável, e qualquer ocorrência dos delimitadores dentro do PDF é neutralizada antes de montar o bloco
+// (inclusive variantes: NFKC, sem caracteres invisíveis, qualquer "<<<...>>>" curto). Categoria, número, versão e título
+// também vêm do portal: entram numa linha só, neutralizados e com tamanho limitado.
 // O aviso de truncamento fica fora do bloco (é instrução nossa, não texto da NT).
-public sealed record NoteAnalysisPrompt(
+public sealed partial record NoteAnalysisPrompt(
     string SystemInstruction,
     string UserMessage,
     int IncludedPageCount,
@@ -24,6 +27,12 @@ public sealed record NoteAnalysisPrompt(
 
     // Substitui um delimitador escrito dentro do PDF (o texto continua legível, mas não fecha nem abre o bloco)
     public const string NeutralizedDelimiter = "[delimitador removido]";
+
+    // Tamanho máximo de categoria, número e versão no prompt (vêm da listagem do portal: dado não confiável)
+    public const int MaxIdentifierLength = 60;
+
+    // Tamanho máximo do título no prompt
+    public const int MaxTitleLength = 300;
 
     // Chaves e valores do JSON pedido; o parser (NoteAnalysisResponseParser) e o schema do provedor usam os mesmos nomes
     public const string SystemInstructionText = """
@@ -109,12 +118,13 @@ public sealed record NoteAnalysisPrompt(
 
         var user = new StringBuilder();
         user.Append("Analise a Nota Técnica abaixo.\n");
-        user.Append(CultureInfo.InvariantCulture, $"Categoria: {request.CategoryCode}\n");
-        user.Append(CultureInfo.InvariantCulture, $"Número da NT: {request.NoteNumber}\n");
-        user.Append(CultureInfo.InvariantCulture, $"Versão: {request.Version}\n");
-        if (!string.IsNullOrWhiteSpace(request.Title))
+        user.Append(CultureInfo.InvariantCulture, $"Categoria: {SanitizeField(request.CategoryCode, MaxIdentifierLength)}\n");
+        user.Append(CultureInfo.InvariantCulture, $"Número da NT: {SanitizeField(request.NoteNumber, MaxIdentifierLength)}\n");
+        user.Append(CultureInfo.InvariantCulture, $"Versão: {SanitizeField(request.Version, MaxIdentifierLength)}\n");
+        var title = SanitizeField(request.Title, MaxTitleLength);
+        if (title.Length > 0)
         {
-            user.Append(CultureInfo.InvariantCulture, $"Título: {request.Title.Trim()}\n");
+            user.Append(CultureInfo.InvariantCulture, $"Título: {title}\n");
         }
 
         var totalPages = request.Text.PageCount;
@@ -131,13 +141,79 @@ public sealed record NoteAnalysisPrompt(
         return new NoteAnalysisPrompt(SystemInstructionText, user.ToString(), lastIncludedPage, totalPages, isTruncated);
     }
 
-    // Remove do texto do PDF os delimitadores do bloco, sem diferenciar maiúsculas
+    // Neutraliza qualquer coisa com cara de delimitador, não só os dois nossos: NFKC transforma variantes
+    // (sinais de largura total, formas compatíveis) em "<" e ">", os caracteres invisíveis (zero-width, BOM) são
+    // removidos para não separar os sinais, e todo "<<<...>>>" curto numa linha só vira NeutralizedDelimiter
     private static string Neutralize(string text)
     {
-        return text
-            .Replace(TextStartDelimiter, NeutralizedDelimiter, StringComparison.OrdinalIgnoreCase)
-            .Replace(TextEndDelimiter, NeutralizedDelimiter, StringComparison.OrdinalIgnoreCase);
+        var normalized = RemoveInvisible(text.Normalize(NormalizationForm.FormKC));
+        return DelimiterLike().Replace(normalized, NeutralizedDelimiter);
     }
+
+    // Campo de identificação (categoria, número, versão, título) vindo da listagem do portal, também não confiável:
+    // uma linha só (sem quebras nem controles), delimitadores neutralizados e tamanho limitado
+    private static string SanitizeField(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(value.Length);
+        var pendingSpace = false;
+        foreach (var character in value.Normalize(NormalizationForm.FormKC))
+        {
+            if (char.IsWhiteSpace(character))
+            {
+                pendingSpace = builder.Length > 0;
+                continue;
+            }
+
+            if (IsInvisible(character))
+            {
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            builder.Append(character);
+        }
+
+        var text = DelimiterLike().Replace(builder.ToString(), NeutralizedDelimiter);
+        return text.Length <= maxLength ? text : CutAt(text, maxLength - 1) + "…";
+    }
+
+    private static string RemoveInvisible(string text)
+    {
+        if (!text.Any(character => IsInvisible(character) && character is not ('\n' or '\r' or '\t')))
+        {
+            return text;
+        }
+
+        var builder = new StringBuilder(text.Length);
+        foreach (var character in text)
+        {
+            if (!IsInvisible(character) || character is '\n' or '\r' or '\t')
+            {
+                builder.Append(character);
+            }
+        }
+
+        return builder.ToString();
+    }
+
+    // Controle (exceto quebras/tab, tratadas à parte) e formatação invisível (zero-width, BOM, hífen condicional)
+    private static bool IsInvisible(char character)
+    {
+        return CharUnicodeInfo.GetUnicodeCategory(character) is UnicodeCategory.Control or UnicodeCategory.Format;
+    }
+
+    [GeneratedRegex(@"<<<[^<>\r\n]{0,60}>>>", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex DelimiterLike();
 
     // Corta em até length chars sem separar um par substituto (emoji e outros caracteres fora do BMP)
     private static string CutAt(string text, int length)

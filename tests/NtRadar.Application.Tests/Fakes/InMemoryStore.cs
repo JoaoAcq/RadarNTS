@@ -1,20 +1,34 @@
+using System.Reflection;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Interfaces;
 using NtRadar.Domain.Entities;
+using NtRadar.Domain.Enums;
 
 namespace NtRadar.Application.Tests.Fakes;
 
 // Fake em memória de todos os contratos de persistência da T-104
-// Como no EF, Add só fica pendente até SaveChangesAsync; consultas enxergam apenas o que já foi gravado
-// SaveFailures simula falhas de gravação: como o UnitOfWork real, descarta o que estava pendente e lança a exceção
+// Como no EF, Add/Remove só ficam pendentes até SaveChangesAsync; consultas enxergam apenas o que já foi gravado
+// SaveFailures simula falhas de gravação como o UnitOfWork real: descarta o que estava pendente e "desanexa" as
+// versões e marcos carregados (GetByIdAsync/ListStuckAnalysisAsync), devolvendo-os ao estado gravado. Como o fake
+// devolve sempre a mesma instância, a próxima leitura enxerga o estado do banco, como faria o EF depois do Clear
 internal sealed class InMemoryStore :
     ICategoryRepository,
     ITechnicalNoteRepository,
     INoteVersionRepository,
     IMilestoneRepository,
+    IAnalysisRepository,
     IUnitOfWork
 {
     private readonly List<object> _pending = [];
+    private readonly List<Milestone> _pendingRemovals = [];
+    private readonly Dictionary<object, Dictionary<PropertyInfo, object?>> _loaded = new(ReferenceEqualityComparer.Instance);
+    private int _saveAttempts;
+
+    // Falha da próxima consulta de marcos (ListByVersionsAsync) ou de versão (GetByIdAsync), para simular o banco fora do ar
+    public Exception? MilestoneQueryFailure { get; set; }
+
+    public Exception? VersionLookupFailure { get; set; }
 
     public List<Category> Categories { get; } = [];
 
@@ -24,9 +38,14 @@ internal sealed class InMemoryStore :
 
     public List<Milestone> Milestones { get; } = [];
 
+    public List<Analysis> Analyses { get; } = [];
+
     public int SaveCount { get; private set; }
 
     public Queue<Exception> SaveFailures { get; } = new();
+
+    // Falha na N-ésima tentativa de gravação (1 = primeira), para simular a queda numa gravação específica
+    public Dictionary<int, Exception> SaveFailuresAt { get; } = [];
 
     // Semeia direto como gravado (sem passar pelo SaveChanges)
     public Category SeedCategory(string code = "NFE", string name = "NF-e/NFC-e")
@@ -38,10 +57,26 @@ internal sealed class InMemoryStore :
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        if (SaveFailures.TryDequeue(out Exception? failure))
+        _saveAttempts++;
+        if (SaveFailures.TryDequeue(out Exception? failure) || SaveFailuresAt.Remove(_saveAttempts, out failure))
         {
             _pending.Clear();
+            _pendingRemovals.Clear();
+            foreach ((object entity, Dictionary<PropertyInfo, object?> saved) in _loaded)
+            {
+                foreach ((PropertyInfo property, object? value) in saved)
+                {
+                    property.SetValue(entity, value);
+                }
+            }
+
+            _loaded.Clear();
             throw failure;
+        }
+
+        foreach (object entity in _loaded.Keys.ToList())
+        {
+            _loaded[entity] = Snapshot(entity);
         }
 
         foreach (object entity in _pending)
@@ -52,12 +87,39 @@ internal sealed class InMemoryStore :
                 case TechnicalNote note: Notes.Add(note); break;
                 case NoteVersion version: Versions.Add(version); break;
                 case Milestone milestone: Milestones.Add(milestone); break;
+                case Analysis analysis: Analyses.Add(analysis); break;
             }
         }
 
+        foreach (Milestone removed in _pendingRemovals)
+        {
+            Milestones.Remove(removed);
+        }
+
         _pending.Clear();
+        _pendingRemovals.Clear();
         SaveCount++;
         return Task.CompletedTask;
+    }
+
+    // Entidade carregada para alteração: guarda o estado gravado para restaurá-lo se a gravação falhar
+    private T? Load<T>(T? entity)
+        where T : class
+    {
+        if (entity is not null && !_loaded.ContainsKey(entity))
+        {
+            _loaded[entity] = Snapshot(entity);
+        }
+
+        return entity;
+    }
+
+    private static Dictionary<PropertyInfo, object?> Snapshot(object entity)
+    {
+        return entity.GetType()
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(property => property.SetMethod is not null)
+            .ToDictionary(property => property, property => property.GetValue(entity));
     }
 
     Task<Category?> ICategoryRepository.GetByCodeAsync(string code, CancellationToken cancellationToken)
@@ -87,7 +149,13 @@ internal sealed class InMemoryStore :
 
     Task<NoteVersion?> INoteVersionRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        return Task.FromResult(Versions.SingleOrDefault(version => version.Id == id));
+        if (VersionLookupFailure is { } failure)
+        {
+            VersionLookupFailure = null;
+            throw failure;
+        }
+
+        return Task.FromResult(Load(Versions.SingleOrDefault(version => version.Id == id)));
     }
 
     Task<IReadOnlyList<NoteVersion>> INoteVersionRepository.ListByNoteAsync(Guid technicalNoteId, CancellationToken cancellationToken)
@@ -121,13 +189,48 @@ internal sealed class InMemoryStore :
 
     Task<Milestone?> IMilestoneRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        return Task.FromResult(Milestones.SingleOrDefault(milestone => milestone.Id == id));
+        return Task.FromResult(Load(Milestones.SingleOrDefault(milestone => milestone.Id == id)));
     }
 
     Task<IReadOnlyList<Milestone>> IMilestoneRepository.ListByVersionsAsync(IReadOnlyCollection<Guid> noteVersionIds, CancellationToken cancellationToken)
     {
+        if (MilestoneQueryFailure is { } failure)
+        {
+            MilestoneQueryFailure = null;
+            throw failure;
+        }
+
         return Task.FromResult<IReadOnlyList<Milestone>>(Milestones.Where(milestone => noteVersionIds.Contains(milestone.NoteVersionId)).ToList());
     }
 
     void IMilestoneRepository.Add(Milestone milestone) => _pending.Add(milestone);
+
+    void IMilestoneRepository.Remove(Milestone milestone) => _pendingRemovals.Add(milestone);
+
+    void IAnalysisRepository.Add(Analysis analysis) => _pending.Add(analysis);
+
+    Task<IReadOnlyList<PendingAnalysis>> INoteVersionRepository.ListPendingAnalysisAsync(int limit, CancellationToken cancellationToken)
+    {
+        List<PendingAnalysis> pending =
+        [
+            .. (from version in Versions
+                join note in Notes on version.TechnicalNoteId equals note.Id
+                join category in Categories on note.CategoryId equals category.Id
+                where version.AnalysisStatus == AnalysisStatus.Pending
+                orderby version.AnalysisAttempts, version.PublishedOn descending, version.Id
+                select new PendingAnalysis(version.Id, category.Code, note.Number, note.Title, version.Version, version.PdfUrl))
+               .Take(limit),
+        ];
+
+        return Task.FromResult<IReadOnlyList<PendingAnalysis>>(pending);
+    }
+
+    Task<IReadOnlyList<NoteVersion>> INoteVersionRepository.ListStuckAnalysisAsync(DateTimeOffset startedBefore, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<NoteVersion>>(Versions
+            .Where(version => version.AnalysisStatus == AnalysisStatus.InProgress
+                && (version.AnalysisStartedAt is null || version.AnalysisStartedAt < startedBefore))
+            .Select(version => Load(version)!)
+            .ToList());
+    }
 }

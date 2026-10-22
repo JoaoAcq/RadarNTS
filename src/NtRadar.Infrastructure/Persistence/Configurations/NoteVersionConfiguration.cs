@@ -24,6 +24,13 @@ public sealed class NoteVersionConfiguration : IEntityTypeConfiguration<NoteVers
         builder.Property(version => version.AnalysisStatus).IsRequired().HasConversion<int>();
         builder.Property(version => version.NeedsReanalysis).IsRequired();
 
+        // Início da análise em andamento (timestamptz, UTC pelo domínio); nulo fora de InProgress (T-303)
+        builder.Property(version => version.AnalysisStartedAt);
+
+        // Tentativas de análise desde a última conclusão/revisão e marcos a revisar (review da T-303)
+        builder.Property(version => version.AnalysisAttempts).IsRequired();
+        builder.Property(version => version.RequiresMilestoneReview).IsRequired();
+
         // Restrict: versões são histórico; apagar uma NT com versões precisa ser explícito
         builder.HasOne<TechnicalNote>()
             .WithMany()

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
@@ -16,6 +18,10 @@ public static class DependencyInjection
 
         // Coleta (T-205): o Worker cria um escopo por execução; scrapers e downloader vêm da Infrastructure
         services.AddScoped<ICollectionService, CollectionService>();
+
+        // Análise por IA (T-303): o Worker cria um escopo por execução; analisador, PDF e repositórios vêm da Infrastructure
+        services.AddScoped<IAnalysisService, AnalysisService>();
+        services.TryAddSingleton(TimeProvider.System);
 
         return services;
     }

@@ -35,6 +35,7 @@ public sealed class PersistenceRegistrationTests
     [InlineData(typeof(ITechnicalNoteRepository), typeof(TechnicalNoteRepository))]
     [InlineData(typeof(INoteVersionRepository), typeof(NoteVersionRepository))]
     [InlineData(typeof(IMilestoneRepository), typeof(MilestoneRepository))]
+    [InlineData(typeof(IAnalysisRepository), typeof(AnalysisRepository))]
     [InlineData(typeof(IUnitOfWork), typeof(UnitOfWork))]
     public void AddInfrastructure_RegistersPersistenceContractsAsScoped(Type contract, Type implementation)
     {

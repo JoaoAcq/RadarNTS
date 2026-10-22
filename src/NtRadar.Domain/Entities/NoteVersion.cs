@@ -40,6 +40,17 @@ public sealed class NoteVersion : Entity
     // Ligado quando o PDF da versão foi republicado (hash diferente) e a análise precisa ser refeita
     public bool NeedsReanalysis { get; private set; }
 
+    // Início (UTC) da análise em andamento; nulo fora de InProgress
+    public DateTimeOffset? AnalysisStartedAt { get; private set; }
+
+    // Tentativas de análise desde a última conclusão/revisão/pedido de reanálise (contada em StartAnalysis);
+    // a análise (T-303) marca Failed quando as falhas transitórias passam do limite configurado
+    public int AnalysisAttempts { get; private set; }
+
+    // Última análise concluída devolveu marcos, mas nenhum com trecho achado no PDF: os marcos precisam de revisão
+    // e a versão não decide sozinha o Cronograma (MilestoneTimeline cai para a versão anterior, como se estivesse Pending)
+    public bool RequiresMilestoneReview { get; private set; }
+
     public static NoteVersion Create(Guid technicalNoteId, string? version, DateOnly publishedOn, Uri pdfUrl, string? pdfSha256)
     {
         return new NoteVersion(
@@ -84,6 +95,7 @@ public sealed class NoteVersion : Entity
         PdfSha256 = validHash;
         NeedsReanalysis = true;
         AnalysisStatus = AnalysisStatus.Pending;
+        AnalysisAttempts = 0;
     }
 
     // Atualiza os dados da listagem do portal (data e URL do PDF), ex.: link trocado ou republicação com o mesmo PDF
@@ -105,30 +117,41 @@ public sealed class NoteVersion : Entity
     }
 
     // Pede nova análise: volta para Pending e liga a flag até a próxima análise concluída
+    // Também é o caminho para reanalisar uma versão Failed (a análise não repete Failed sozinha), com as tentativas zeradas
     public void MarkForReanalysis()
     {
         EnsureNotInProgress();
         NeedsReanalysis = true;
         AnalysisStatus = AnalysisStatus.Pending;
+        AnalysisAttempts = 0;
     }
 
-    // Pending ou Failed -> InProgress
-    public void StartAnalysis()
+    // Pending ou Failed -> InProgress; startedAt vem de quem chama (sem relógio no domínio) e é gravado em UTC,
+    // para a análise (T-303) reconhecer uma análise presa em InProgress (processo caiu no meio) e devolvê-la a Pending
+    public void StartAnalysis(DateTimeOffset startedAt)
     {
+        DateTimeOffset validStart = Guard.NotDefault(startedAt, "Início da análise").ToUniversalTime();
+
         if (AnalysisStatus is not (AnalysisStatus.Pending or AnalysisStatus.Failed))
         {
             throw new DomainException($"Não é possível iniciar a análise no estado {AnalysisStatus}.");
         }
 
         AnalysisStatus = AnalysisStatus.InProgress;
+        AnalysisStartedAt = validStart;
+        AnalysisAttempts++;
     }
 
-    // InProgress -> Completed; a reanálise pendente é atendida
-    public void CompleteAnalysis()
+    // InProgress -> Completed; a reanálise pendente é atendida e as tentativas são zeradas
+    // requiresMilestoneReview: a IA devolveu marcos, mas nenhum foi verificado no PDF (ver RequiresMilestoneReview)
+    public void CompleteAnalysis(bool requiresMilestoneReview = false)
     {
         EnsureInProgress();
         AnalysisStatus = AnalysisStatus.Completed;
         NeedsReanalysis = false;
+        AnalysisStartedAt = null;
+        AnalysisAttempts = 0;
+        RequiresMilestoneReview = requiresMilestoneReview;
     }
 
     // InProgress -> Failed; a flag de reanálise é mantida
@@ -136,6 +159,25 @@ public sealed class NoteVersion : Entity
     {
         EnsureInProgress();
         AnalysisStatus = AnalysisStatus.Failed;
+        AnalysisStartedAt = null;
+    }
+
+    // InProgress -> Pending: a análise foi interrompida sem resultado e deve ser tentada de novo
+    // (falha transitória do provedor, analisador sem configuração ou análise presa depois de uma queda do processo);
+    // a flag de reanálise é mantida
+    public void ResetAnalysis()
+    {
+        EnsureInProgress();
+        AnalysisStatus = AnalysisStatus.Pending;
+        AnalysisStartedAt = null;
+    }
+
+    // InProgress -> Pending sem contar a tentativa: a interrupção não foi culpa da versão
+    // (limite do provedor, analisador sem configuração, host parando)
+    public void CancelAnalysis()
+    {
+        ResetAnalysis();
+        AnalysisAttempts = Math.Max(0, AnalysisAttempts - 1);
     }
 
     private void EnsureNotInProgress()

@@ -330,6 +330,10 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("source_excerpt");
 
+                    b.Property<int?>("SourcePage")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_page");
+
                     b.Property<int>("Type")
                         .HasColumnType("integer")
                         .HasColumnName("type");
@@ -348,6 +352,14 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<int>("AnalysisAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("analysis_attempts");
+
+                    b.Property<DateTimeOffset?>("AnalysisStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("analysis_started_at");
 
                     b.Property<int>("AnalysisStatus")
                         .HasColumnType("integer")
@@ -371,6 +383,10 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("PublishedOn")
                         .HasColumnType("date")
                         .HasColumnName("published_on");
+
+                    b.Property<bool>("RequiresMilestoneReview")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_milestone_review");
 
                     b.Property<Guid>("TechnicalNoteId")
                         .HasColumnType("uuid")
