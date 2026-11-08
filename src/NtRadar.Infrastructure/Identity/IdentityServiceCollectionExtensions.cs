@@ -9,7 +9,7 @@ public static class IdentityServiceCollectionExtensions
     // Registra o núcleo do ASP.NET Core Identity (usuário Guid, papéis, store EF Core no NtRadarDbContext, SignInManager e tokens)
     // Não registra autenticação/cookies nem páginas: isso é da Web (AddAuthentication + AddIdentityCookies)
     // Avisos para a Web:
-    // - não registrar AddDataProtection de novo com outra configuração (nome da aplicação, local das chaves):
+    // - não registrar AddDataProtection de novo com outra configuração (nome da aplicação, local das chaves; ver AddNtRadarDataProtection):
     //   os tokens e os cookies precisam do mesmo conjunto de chaves; ajustes de Data Protection ficam aqui
     // - o esquema do Identity está fixo na Version1 (NtRadarDbContext.SchemaVersion): não há tabela de passkeys,
     //   então não copiar as páginas de passkey do template do .NET 10

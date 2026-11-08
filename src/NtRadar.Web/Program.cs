@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -16,7 +18,10 @@ var builder = WebApplication.CreateBuilder(args);
 // A Infrastructure já registra o núcleo do Identity (AddIdentityCore, stores, SignInManager, Data Protection)
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddWorker();
+
+// Worker:RunInWeb (padrão true, dev local): coleta e análise embutidas na Web. No Docker (D-08) vale false:
+// o Worker roda no container próprio (NtRadar.Worker.Host) e a Web não registra o CollectionWorker
+builder.Services.AddWorker(runCollectionWorker: !bool.TryParse(builder.Configuration["Worker:RunInWeb"], out bool runInWeb) || runInWeb);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -38,6 +43,14 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SameSite = SameSiteMode.Lax;
     options.SlidingExpiration = true;
 });
+
+// Cookies:SecureAlways=true (Docker atrás de proxy HTTPS): cookies de login e antiforgery sempre com Secure,
+// mesmo que o proxy fale HTTP com a Web. Padrão: acompanha o esquema da requisição (http em dev e nos testes)
+builder.Services.AddOptions<CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
+    .Configure<IConfiguration>((options, configuration) => options.Cookie.SecurePolicy = CookieSecurity.Resolve(configuration));
+builder.Services.AddAntiforgery();
+builder.Services.AddOptions<AntiforgeryOptions>()
+    .Configure<IConfiguration>((options, configuration) => options.Cookie.SecurePolicy = CookieSecurity.Resolve(configuration));
 
 builder.Services.AddAuthorization();
 
@@ -79,6 +92,9 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 });
 
 var app = builder.Build();
+
+// Migrations no startup (T-604): só com Database:MigrateOnStartup=true (Docker Compose)
+await DatabaseMigration.MigrateIfEnabledAsync(app.Services, app.Configuration);
 
 // Comando de manutenção (T-206): roda uma vez, imprime o resultado e encerra sem subir o servidor web
 if (MaintenanceCommands.IsCleanupRequested(args))

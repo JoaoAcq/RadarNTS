@@ -18,6 +18,9 @@ public static class DependencyInjection
         // Persistência: PostgreSQL via EF Core (não conecta no startup)
         services.AddPersistence(configuration);
 
+        // Data Protection (T-604): nome da aplicação e local persistente das chaves (cookies e tokens do Identity)
+        services.AddNtRadarDataProtection(configuration);
+
         // Usuários: ASP.NET Core Identity sobre o mesmo DbContext (cookies e páginas ficam na Web)
         services.AddIdentityPersistence();
 

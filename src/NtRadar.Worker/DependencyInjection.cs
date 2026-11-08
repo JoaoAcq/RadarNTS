@@ -14,9 +14,10 @@ public static class DependencyInjection
     // Mesma chave lida pelo analisador da Infrastructure (NoteAnalyzerOptions); só a presença importa, o valor nunca é lido aqui
     private const string AnalyzerApiKeyKey = "NoteAnalyzer:ApiKey";
 
-    // Registra os BackgroundServices de coleta e análise (embutidos na Web até a Fase 6, D-08)
+    // Registra os BackgroundServices de coleta e análise. Hospedados na Web (dev local) ou no NtRadar.Worker.Host (Docker, D-08)
+    // runCollectionWorker=false registra só as opções (a Web no Docker não executa a coleta)
     // A coleta usa o ICollectionService da Application (AddApplication) e os scrapers/downloader da Infrastructure
-    public static IServiceCollection AddWorker(this IServiceCollection services)
+    public static IServiceCollection AddWorker(this IServiceCollection services, bool runCollectionWorker = true)
     {
         services.AddOptions<CollectorOptions>()
             .BindConfiguration(CollectorOptions.SectionName)
@@ -43,7 +44,10 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);
-        services.AddHostedService<CollectionWorker>();
+        if (runCollectionWorker)
+        {
+            services.AddHostedService<CollectionWorker>();
+        }
 
         return services;
     }

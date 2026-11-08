@@ -1,0 +1,24 @@
+# Worker host (coleta + análise). Contexto de build: a raiz do repositório (ver docker-compose.yml)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY Directory.Build.props ./
+COPY src/NtRadar.Domain/NtRadar.Domain.csproj src/NtRadar.Domain/
+COPY src/NtRadar.Application/NtRadar.Application.csproj src/NtRadar.Application/
+COPY src/NtRadar.Infrastructure/NtRadar.Infrastructure.csproj src/NtRadar.Infrastructure/
+COPY src/NtRadar.Worker/NtRadar.Worker.csproj src/NtRadar.Worker/
+COPY src/NtRadar.Worker.Host/NtRadar.Worker.Host.csproj src/NtRadar.Worker.Host/
+RUN dotnet restore src/NtRadar.Worker.Host/NtRadar.Worker.Host.csproj
+
+COPY src/ src/
+RUN dotnet publish src/NtRadar.Worker.Host/NtRadar.Worker.Host.csproj -c Release --no-restore -o /app/publish
+
+# Base aspnet (não runtime): a Infrastructure referencia Microsoft.AspNetCore.App (Identity)
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+COPY --from=build /app/publish .
+
+# Usuário não-root (UID padrão da imagem aspnet); o Worker não escuta porta nenhuma
+USER $APP_UID
+
+ENTRYPOINT ["dotnet", "NtRadar.Worker.Host.dll"]

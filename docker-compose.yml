@@ -1,0 +1,56 @@
+# Web + Worker (container próprio, D-08) + PostgreSQL. Uso: docs/DOCKER.md
+# Segredos e ajustes ficam no .env (copie de .env.example); nada sensível é versionado.
+services:
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ntradar}
+      POSTGRES_USER: ${POSTGRES_USER:-ntradar}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      # postgres:18 guarda os dados em /var/lib/postgresql/18/docker; o volume vai no diretório pai
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # A coleta roda no container worker; a Web só aplica as migrations ao subir (único serviço que migra)
+      Worker__RunInWeb: "false"
+      Database__MigrateOnStartup: "true"
+      DataProtection__KeysPath: /keys
+    ports:
+      - "8080:8080"
+    volumes:
+      # Chaves do Data Protection: sem volume, cada recriação do container invalida os cookies de login
+      - dpkeys:/keys
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.worker
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # /health da Web só responde depois das migrations: o Worker nunca consulta um banco desatualizado
+      web:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  dpkeys:

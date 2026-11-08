@@ -5,6 +5,7 @@
     <Project Path="src/NtRadar.Infrastructure/NtRadar.Infrastructure.csproj" />
     <Project Path="src/NtRadar.Web/NtRadar.Web.csproj" />
     <Project Path="src/NtRadar.Worker/NtRadar.Worker.csproj" />
+    <Project Path="src/NtRadar.Worker.Host/NtRadar.Worker.Host.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NtRadar.Application.Tests/NtRadar.Application.Tests.csproj" />
@@ -12,5 +13,6 @@
     <Project Path="tests/NtRadar.Infrastructure.Tests/NtRadar.Infrastructure.Tests.csproj" />
     <Project Path="tests/NtRadar.Web.Tests/NtRadar.Web.Tests.csproj" />
     <Project Path="tests/NtRadar.Worker.Tests/NtRadar.Worker.Tests.csproj" />
+    <Project Path="tests/NtRadar.Worker.Host.Tests/NtRadar.Worker.Host.Tests.csproj" />
   </Folder>
 </Solution>

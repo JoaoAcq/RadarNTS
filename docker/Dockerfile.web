@@ -1,0 +1,39 @@
+# Web (Blazor Server). Contexto de build: a raiz do repositório (ver docker-compose.yml)
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restore em camada própria: só refaz quando algum .csproj muda
+COPY Directory.Build.props ./
+COPY src/NtRadar.Domain/NtRadar.Domain.csproj src/NtRadar.Domain/
+COPY src/NtRadar.Application/NtRadar.Application.csproj src/NtRadar.Application/
+COPY src/NtRadar.Infrastructure/NtRadar.Infrastructure.csproj src/NtRadar.Infrastructure/
+COPY src/NtRadar.Worker/NtRadar.Worker.csproj src/NtRadar.Worker/
+COPY src/NtRadar.Web/NtRadar.Web.csproj src/NtRadar.Web/
+RUN dotnet restore src/NtRadar.Web/NtRadar.Web.csproj
+
+COPY src/ src/
+RUN dotnet publish src/NtRadar.Web/NtRadar.Web.csproj -c Release --no-restore -o /app/publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+WORKDIR /app
+
+# curl só para o HEALTHCHECK (a imagem base não traz); diretório das chaves do Data Protection com dono não-root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && apt-get clean \
+    && mkdir -p /keys \
+    && chown $APP_UID:$APP_UID /keys
+
+COPY --from=build /app/publish .
+
+ENV ASPNETCORE_HTTP_PORTS=8080 \
+    DataProtection__KeysPath=/keys
+EXPOSE 8080
+
+# Usuário não-root (UID padrão da imagem aspnet)
+USER $APP_UID
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD curl --fail --silent http://localhost:8080/health || exit 1
+
+ENTRYPOINT ["dotnet", "NtRadar.Web.dll"]
