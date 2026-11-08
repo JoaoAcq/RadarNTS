@@ -65,6 +65,22 @@ public class CountdownTests
         Assert.Equal(new DateOnly(year, month, day), countdown.Today());
     }
 
+    // Quando a Application já calculou os dias (DaysUntil dos DTOs), a tela não precisa do relógio
+    [Theory]
+    [InlineData(0, "hoje", CountdownUrgency.Today)]
+    [InlineData(5, "em 5 dias", CountdownUrgency.Critical)]
+    [InlineData(30, "em 30 dias", CountdownUrgency.Soon)]
+    [InlineData(31, "em 31 dias", CountdownUrgency.Later)]
+    [InlineData(-2, "há 2 dias", CountdownUrgency.Past)]
+    public void FromDays_ReturnsTextAndUrgencyWithoutClock(int days, string text, CountdownUrgency urgency)
+    {
+        CountdownInfo info = Countdown.FromDays(days);
+
+        Assert.Equal(days, info.Days);
+        Assert.Equal(text, info.Text);
+        Assert.Equal(urgency, info.Urgency);
+    }
+
     [Fact]
     public void To_FollowsTheClock()
     {

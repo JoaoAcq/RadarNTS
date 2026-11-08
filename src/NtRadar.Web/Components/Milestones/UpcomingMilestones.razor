@@ -1,0 +1,33 @@
+@using NtRadar.Application.Features.Timeline
+@* Faixa "Próximos marcos": os marcos vigentes mais próximos (Radar), cada um levando à NT de origem. *@
+
+@if (Items.Count == 0)
+{
+    <p class="upcoming__empty">Nenhum marco vigente nos próximos dias.</p>
+}
+else
+{
+    <ol class="upcoming">
+        @foreach (TimelineItemDto item in Items)
+        {
+            DisplayLabel type = DisplayLabels.For(item.Type);
+            CountdownInfo countdown = Countdown.FromDays(item.DaysUntil);
+            <li class="upcoming__item">
+                <div class="upcoming__top">
+                    <Badge class="upcoming__type" Label="@type" />
+                    <Badge class="upcoming__countdown" Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+                </div>
+                <time class="upcoming__date tabular-nums" datetime="@DateFormat.Iso(item.Date)">@DateFormat.Short(item.Date)</time>
+                <a class="upcoming__link" href="/notas/@item.TechnicalNoteId">
+                    @DisplayLabels.Category(item.Category.Code) · Nota Técnica @item.NoteNumber@(string.IsNullOrWhiteSpace(item.Version) ? "" : $" v{item.Version}")
+                </a>
+                <p class="upcoming__description">@item.Description</p>
+            </li>
+        }
+    </ol>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TimelineItemDto> Items { get; set; } = [];
+}

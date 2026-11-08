@@ -1,0 +1,140 @@
+@page "/"
+@attribute [StreamRendering]
+@using System.Globalization
+@using NtRadar.Application.Features.Radar
+@using NtRadar.Web.Components.Milestones
+@using NtRadar.Web.Components.Notes
+@inject IServiceProvider Services
+@inject ILogger<Radar> Logger
+
+@* Radar (T-402): KPIs, "Próximos marcos" e "Publicações recentes" (FRONTEND-PLAN §4.1).
+   Renderização por streaming: o cabeçalho e os skeletons saem primeiro e o conteúdo entra quando a consulta termina.
+   Uma consulta só alimenta as três seções; se ela falhar, a página mostra um aviso amigável no lugar delas
+   (o cabeçalho e o layout continuam de pé) e o detalhe do erro vai só para o log. *@
+
+<PageTitle>Radar de atualizações · RadarNTS</PageTitle>
+
+<PageHeader Eyebrow="Visão geral" Title="Radar de atualizações"
+            Subtitle="Acompanhe as publicações recentes e o status das análises.">
+    <Actions>
+        <Button Href="/notas" Icon="search" Size="ButtonSize.Lg" Block="true">Explorar Notas Técnicas</Button>
+    </Actions>
+</PageHeader>
+
+@if (_failed)
+{
+    <div class="radar__error" role="alert">
+        <span class="radar__error-icon"><Icon Name="triangle-alert" Size="24" /></span>
+        <div>
+            <p class="radar__error-title">Não foi possível carregar o Radar agora.</p>
+            <p class="radar__error-text">Os dados não responderam. Tente novamente em instantes; se continuar, a próxima coleta pode normalizar.</p>
+            <Button Href="/" Variant="ButtonVariant.Secondary" Icon="arrow-right">Tentar novamente</Button>
+        </div>
+    </div>
+}
+else if (_summary is null)
+{
+    <section class="radar__kpis" aria-label="Indicadores" aria-busy="true">
+        @for (int index = 0; index < 4; index++)
+        {
+            <Skeleton Variant="SkeletonVariant.Block" Height="7.5rem" />
+        }
+    </section>
+
+    <section class="radar__section" aria-labelledby="radar-upcoming-title" aria-busy="true">
+        <div class="radar__section-header">
+            <h2 id="radar-upcoming-title">Próximos marcos</h2>
+        </div>
+        <Skeleton Variant="SkeletonVariant.Block" Height="8rem" />
+    </section>
+
+    <section class="radar__section" aria-labelledby="radar-recent-title" aria-busy="true">
+        <div class="radar__section-header">
+            <h2 id="radar-recent-title">Publicações recentes</h2>
+        </div>
+        <ul class="radar__grid">
+            @for (int index = 0; index < 3; index++)
+            {
+                <li><Skeleton Variant="SkeletonVariant.Block" Height="14rem" /></li>
+            }
+        </ul>
+    </section>
+}
+else
+{
+    RadarKpisDto kpis = _summary.Kpis;
+    bool hasNotes = kpis.MonitoredNotes > 0 || _summary.RecentPublications.Count > 0;
+
+    <section class="radar__kpis" aria-label="Indicadores">
+        <KpiCard Label="Monitoradas" Value="@Format(kpis.MonitoredNotes)" Hint="Notas Técnicas acompanhadas"
+                 Icon="file-text" Href="/notas" />
+        <KpiCard Label="Análises concluídas" Value="@Format(kpis.CompletedAnalyses)" Hint="Resumo e marcos prontos"
+                 Icon="circle-check" Href="/notas" />
+        <KpiCard class="radar__kpi--deadlines" Label="Prazos em 30 dias" Value="@Format(kpis.MilestonesNext30Days)"
+                 Hint="Marcos que vencem em breve" Icon="clock" Href="/cronograma?periodo=proximos" />
+        <KpiCard Label="Categorias cobertas" Value="@Format(kpis.CategoriesCovered)" Hint="@($"de {kpis.TotalCategories} categorias")"
+                 Icon="layout-dashboard" Variant="KpiVariant.Dark" Href="/notas" />
+    </section>
+
+    @if (hasNotes)
+    {
+        <section class="radar__section" aria-labelledby="radar-upcoming-title">
+            <div class="radar__section-header">
+                <h2 id="radar-upcoming-title">Próximos marcos</h2>
+                <a class="radar__section-link" href="/cronograma">Ver cronograma <Icon Name="arrow-right" Size="16" /></a>
+            </div>
+            <UpcomingMilestones Items="_summary.UpcomingMilestones" />
+        </section>
+    }
+
+    <section class="radar__section" aria-labelledby="radar-recent-title">
+        <div class="radar__section-header">
+            <h2 id="radar-recent-title">Publicações recentes</h2>
+            <a class="radar__section-link" href="/notas">Ver todas <Icon Name="arrow-right" Size="16" /></a>
+        </div>
+
+        @if (_summary.RecentPublications.Count == 0)
+        {
+            <EmptyState Icon="inbox" Title="Nenhuma Nota Técnica por aqui ainda"
+                        Description="O coletor consulta os portais fiscais a cada 6 horas. Assim que encontrar a primeira Nota Técnica, ela aparece neste painel já com a análise." />
+        }
+        else
+        {
+            <ul class="radar__grid">
+                @foreach (var note in _summary.RecentPublications)
+                {
+                    <li><NoteCard Note="note" /></li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    // Cards de publicação e marcos pedidos à consulta (FRONTEND-PLAN §4.1: faixa com os 5 mais próximos)
+    private const int RecentCount = 6;
+    private const int UpcomingCount = 5;
+
+    private RadarSummaryDto? _summary;
+    private bool _failed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            // Resolvido aqui dentro: sem banco configurado a criação do DbContext lança, e isso precisa cair no catch
+            IRadarQueryService radarQuery = Services.GetRequiredService<IRadarQueryService>();
+            _summary = await radarQuery.GetRadarSummaryAsync(RecentCount, UpcomingCount);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O usuário vê só o aviso amigável; o motivo real fica no log
+            Logger.LogError(exception, "Falha ao carregar o resumo do Radar.");
+            _failed = true;
+        }
+    }
+
+    // Milhar com ponto (pt-BR), sem depender da cultura nem do ICU do servidor
+    private static string Format(int value) =>
+        value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.');
+}

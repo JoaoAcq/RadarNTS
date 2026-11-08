@@ -1,0 +1,77 @@
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@using NtRadar.Domain.Enums
+@* Card de publicação (Radar; a lista de Notas da T-403 também pode usar): categoria, impacto, status da análise,
+   título, resumo e próximo prazo. O card inteiro é clicável: o link do título cobre a área toda (::after). *@
+
+<article @attributes="Attributes" class="@CssClass">
+    <div class="note-card__badges">
+        <Chip class="note-card__category" Text="@DisplayLabels.Category(Note.Category.Code)" />
+        @if (Note.Impact is { } impact)
+        {
+            <Badge class="note-card__impact" Label="@DisplayLabels.For(impact)" />
+        }
+        <Badge class="note-card__analysis" Label="@DisplayLabels.For(Note.AnalysisStatus)" />
+        @if (Note.RequiresMilestoneReview)
+        {
+            <Badge class="note-card__review" Text="Datas em revisão" Icon="triangle-alert" Tone="Tone.Warning"
+                   title="As datas desta versão podem ser as da versão anterior e aguardam revisão." />
+        }
+    </div>
+
+    <h3 class="note-card__title">
+        <a href="@Href">Nota Técnica @Note.Number@VersionSuffix<span class="note-card__published"> – Publicada em <time datetime="@DateFormat.Iso(Note.PublishedOn)">@DateFormat.Short(Note.PublishedOn)</time></span></a>
+    </h3>
+    <p class="note-card__subject">@Note.Title</p>
+
+    <p class="note-card__summary">@SummaryText</p>
+
+    @if (Note.NextMilestone is { } next)
+    {
+        CountdownInfo countdown = Countdown.FromDays(next.DaysUntil);
+        DisplayLabel type = DisplayLabels.For(next.Type);
+        <p class="note-card__deadline">
+            <Icon Name="@type.Icon" Size="16" />
+            <span>@type.Text em <time datetime="@DateFormat.Iso(next.Date)">@DateFormat.Short(next.Date)</time></span>
+            <Badge class="note-card__countdown" Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+        </p>
+    }
+    else
+    {
+        <p class="note-card__no-deadline">Sem prazos futuros</p>
+    }
+</article>
+
+@code {
+    [Parameter, EditorRequired]
+    public TechnicalNoteListItemDto Note { get; set; } = null!;
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string Href => $"/notas/{Note.TechnicalNoteId}";
+
+    private string VersionSuffix => string.IsNullOrWhiteSpace(Note.LatestVersion) ? "" : $" v{Note.LatestVersion}";
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass("note-card", AdditionalAttributes);
+
+    // Sem resumo, explica o motivo conforme o estado da análise
+    private string SummaryText
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(Note.Summary))
+            {
+                return Note.Summary;
+            }
+
+            return Note.AnalysisStatus switch
+            {
+                AnalysisStatus.Failed => "A análise falhou. A próxima coleta tenta de novo.",
+                AnalysisStatus.Completed => "Esta versão não tem resumo disponível.",
+                _ => "A análise desta nota ainda não está disponível."
+            };
+        }
+    }
+}

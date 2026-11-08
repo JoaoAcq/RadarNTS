@@ -10,9 +10,11 @@ public sealed class Countdown(TimeProvider timeProvider)
 
     public CountdownInfo To(DateOnly date)
     {
-        int days = date.DayNumber - Today().DayNumber;
-        return new CountdownInfo(days, TextFor(days), UrgencyFor(days));
+        return FromDays(date.DayNumber - Today().DayNumber);
     }
+
+    // Para dias já calculados (DaysUntil dos DTOs da Application), sem depender do relógio
+    public static CountdownInfo FromDays(int days) => new(days, TextFor(days), UrgencyFor(days));
 
     public static Tone ToneFor(CountdownUrgency urgency) => urgency switch
     {
