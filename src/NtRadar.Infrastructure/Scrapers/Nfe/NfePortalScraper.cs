@@ -1,7 +1,6 @@
-using System.Net;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Infrastructure.Scrapers.Common;
 
 namespace NtRadar.Infrastructure.Scrapers.Nfe;
 
@@ -17,18 +16,9 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
 
     public string CategoryCode => NfePortalListingParser.CategoryCode;
 
-    // Handler primário com cookies: o portal ASP.NET responde 302 para a mesma URL com
-    // AspxAutoDetectCookieSupport=1 e, sem cookies, entra em laço de redirecionamentos
     public static HttpClientHandler CreatePrimaryHandler()
     {
-        return new HttpClientHandler
-        {
-            UseCookies = true,
-            CookieContainer = new CookieContainer(),
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 10,
-            AutomaticDecompression = DecompressionMethods.All,
-        };
+        return PortalHtml.CreatePrimaryHandler();
     }
 
     public async Task<IReadOnlyList<CollectedPublication>> CollectAsync(CancellationToken cancellationToken)
@@ -58,7 +48,7 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
         response.EnsureSuccessStatusCode();
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-        var html = Decode(bytes, response.Content.Headers.ContentType?.CharSet);
+        var html = PortalHtml.Decode(bytes, response.Content.Headers.ContentType?.CharSet);
 
         var listing = NfePortalListingParser.ParseListing(html, BaseUri);
         if (!listing.HasListingContainer && listing.EntryCount == 0)
@@ -73,30 +63,5 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
         }
 
         return new ListingCollection(listing.Publications, listing.EntryCount, listing.EntryCount - listing.Publications.Count);
-    }
-
-    // A página declara ISO-8859-1: usa o charset do cabeçalho; sem ele, tenta UTF-8 estrito e cai para Latin-1
-    private static string Decode(byte[] bytes, string? charset)
-    {
-        if (!string.IsNullOrWhiteSpace(charset))
-        {
-            try
-            {
-                return Encoding.GetEncoding(charset.Trim('"', ' ')).GetString(bytes);
-            }
-            catch (ArgumentException)
-            {
-                // charset desconhecido: segue para a detecção abaixo
-            }
-        }
-
-        try
-        {
-            return new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            return Encoding.Latin1.GetString(bytes);
-        }
     }
 }

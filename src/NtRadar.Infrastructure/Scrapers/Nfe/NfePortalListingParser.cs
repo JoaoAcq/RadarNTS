@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Infrastructure.Scrapers.Common;
 
 namespace NtRadar.Infrastructure.Scrapers.Nfe;
 
@@ -58,9 +59,6 @@ public static partial class NfePortalListingParser
     // Marcador de versão no título ("v.", "v1", "versão"); se presente sem versão legível, o item é descartado
     [GeneratedRegex(@"\bv(?:\.|\d|ers[aã]o)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex VersionMarkerRegex();
-
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
-    private static partial Regex WhitespaceRegex();
 
     // Atalho que devolve só as publicações interpretadas
     public static IReadOnlyList<CollectedPublication> Parse(string? html, Uri baseUri)
@@ -119,7 +117,7 @@ public static partial class NfePortalListingParser
     // Compara o título da seção sem acentos, sem diferença de caixa e com espaços colapsados
     private static bool IsCurrentSection(string? title)
     {
-        var decomposed = Normalize(title).Normalize(NormalizationForm.FormD);
+        var decomposed = PortalHtml.Normalize(title).Normalize(NormalizationForm.FormD);
         var plain = new string(decomposed.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
         return string.Equals(plain, CurrentSectionTitle, StringComparison.OrdinalIgnoreCase);
     }
@@ -141,7 +139,7 @@ public static partial class NfePortalListingParser
             return false;
         }
 
-        var entryTitle = Normalize(titleSpan.TextContent);
+        var entryTitle = PortalHtml.Normalize(titleSpan.TextContent);
         Match match;
         bool hasVersionMarker;
         try
@@ -177,7 +175,7 @@ public static partial class NfePortalListingParser
         var number = prefix + match.Groups["number"].Value;
 
         // O título da NT é a descrição exibida após o link; sem descrição, usa o texto do próprio item
-        var description = ReadDescription(anchor);
+        var description = PortalHtml.ReadDescription(anchor);
         var title = string.IsNullOrEmpty(description) ? entryTitle : description;
 
         publication = new CollectedPublication(
@@ -188,40 +186,5 @@ public static partial class NfePortalListingParser
             CategoryCode,
             title);
         return true;
-    }
-
-    // Lê o texto que vem depois do link, dentro do mesmo parágrafo, até o próximo link (ignora as quebras <br />)
-    private static string ReadDescription(IElement anchor)
-    {
-        var builder = new StringBuilder();
-        for (var node = anchor.NextSibling; node is not null; node = node.NextSibling)
-        {
-            if (node is IElement { LocalName: "a" })
-            {
-                break;
-            }
-
-            builder.Append(' ').Append(node.TextContent);
-        }
-
-        return Normalize(builder.ToString());
-    }
-
-    // Colapsa espaços e remove espaços nas pontas (\s já cobre o &nbsp; / U+00A0)
-    private static string Normalize(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return string.Empty;
-        }
-
-        try
-        {
-            return WhitespaceRegex().Replace(text, " ").Trim();
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return text.Trim();
-        }
     }
 }
