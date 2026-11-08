@@ -171,6 +171,7 @@ else
 
     <p class="note-list__count" role="status">Mostrando @Format(first)–@Format(last) de @Format(_result.TotalCount) @(_result.TotalCount == 1 ? "nota" : "notas")</p>
 
+    <div class="note-list__results">
     <div class="note-list__table @(_signedIn ? "note-list__table--tracking" : null)">
         <div class="note-list__head" aria-hidden="true">
             <span>Número</span>
@@ -198,6 +199,7 @@ else
             <li><NoteCard Note="note" ShowTracking="_signedIn" /></li>
         }
     </ul>
+    </div>
 
     <Pagination Page="_result.Page" TotalPages="_result.TotalPages" UrlFor="PageUrl" />
     </SectionErrorBoundary>
