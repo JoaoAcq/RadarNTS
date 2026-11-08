@@ -80,6 +80,9 @@ public class NoteListFiltersTests
     [InlineData("-2", 1)]
     [InlineData("abc", 1)]
     [InlineData("99999999999", 1)]
+    [InlineData("2147483647", NoteListFilters.MaxPage)]
+    [InlineData("10001", NoteListFilters.MaxPage)]
+    [InlineData("10000", 10_000)]
     public void Parse_Page(string value, int expected) => Assert.Equal(expected, Parse(pagina: value).Page);
 
     [Fact]

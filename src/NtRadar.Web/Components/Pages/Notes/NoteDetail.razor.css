@@ -79,6 +79,12 @@
     color: var(--color-danger);
 }
 
+.note-detail__dates-hint {
+    margin: 0 0 calc(var(--space-2) * -1);
+    color: var(--color-text-muted, inherit);
+    font-size: 0.875rem;
+}
+
 /* Cartões de data: 1 coluna no celular (rolagem curta), 3 em linha a partir do tablet */
 .note-detail__dates {
     display: grid;
@@ -131,7 +137,7 @@
     color: var(--color-primary);
 }
 
-.note-detail__tab[aria-selected="true"] {
+.note-detail__tab[aria-current="page"] {
     border-bottom-color: var(--color-primary);
     color: var(--color-primary);
 }

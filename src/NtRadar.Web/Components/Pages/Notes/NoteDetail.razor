@@ -94,6 +94,7 @@ else
         <VersionSelector NoteId="_detail.TechnicalNoteId" Versions="_detail.Versions" SelectedId="selected.Id" Tab="@_tab" />
 
         <SectionErrorBoundary>
+        <p class="note-detail__dates-hint">Datas vigentes da nota</p>
         <section class="note-detail__dates" aria-label="Datas importantes">
             <DateTile Type="MilestoneType.Homologation" Milestone="_detail.KeyDates.Homologation" />
             <DateTile Type="MilestoneType.Production" Milestone="_detail.KeyDates.Production" />
@@ -101,16 +102,16 @@ else
         </section>
         </SectionErrorBoundary>
 
-        <nav class="note-detail__tabs" role="tablist" aria-label="Seções da Nota Técnica">
+        <nav class="note-detail__tabs" aria-label="Seções da análise">
             @foreach ((string tab, string label) in Tabs)
             {
                 bool active = tab == _tab;
-                <a role="tab" class="note-detail__tab" href="@NoteDetailUrl.For(_detail.TechnicalNoteId, tab, versionParameter)"
-                   aria-selected="@(active ? "true" : "false")" aria-current="@(active ? "page" : null)">@label</a>
+                <a class="note-detail__tab" href="@NoteDetailUrl.For(_detail.TechnicalNoteId, tab, versionParameter)"
+                   aria-current="@(active ? "page" : null)">@label</a>
             }
         </nav>
 
-        <div class="note-detail__panel" role="tabpanel">
+        <div class="note-detail__panel">
             <SectionErrorBoundary>
             @if (content is null)
             {

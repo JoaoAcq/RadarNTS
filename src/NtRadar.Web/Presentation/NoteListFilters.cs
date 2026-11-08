@@ -16,6 +16,9 @@ public sealed record NoteListFilters(
 {
     public const string Path = "/notas";
 
+    // Teto da página na URL (evita overflow no cálculo do offset); acima disso a lista já volta vazia
+    public const int MaxPage = TechnicalNoteSearchQuery.MaxPage;
+
     public static NoteListFilters Default { get; } = new(null, null, null, null, null, TechnicalNoteOrder.Recent, 1);
 
     public static NoteListFilters Parse(
@@ -34,7 +37,7 @@ public sealed record NoteListFilters(
         string? code = DisplayLabels.Categories.FirstOrDefault(
             item => string.Equals(item.Code, category?.Trim(), StringComparison.OrdinalIgnoreCase))?.Code;
 
-        int pageNumber = int.TryParse(page, out int parsed) && parsed >= 1 ? parsed : 1;
+        int pageNumber = int.TryParse(page, out int parsed) && parsed >= 1 ? Math.Min(parsed, MaxPage) : 1;
 
         return new NoteListFilters(
             trimmedText,

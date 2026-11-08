@@ -20,7 +20,7 @@ public sealed class TechnicalNoteQueryService(INoteReadRepository notes, TimePro
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        int page = Math.Max(1, query.Page);
+        int page = Math.Clamp(query.Page, 1, TechnicalNoteSearchQuery.MaxPage);
         int pageSize = Math.Clamp(query.PageSize, 1, TechnicalNoteSearchQuery.MaxPageSize);
 
         NoteSearchCriteria criteria = new(
@@ -31,7 +31,7 @@ public sealed class TechnicalNoteQueryService(INoteReadRepository notes, TimePro
             query.UserId is null ? null : query.TrackingStatus,
             query.UserId,
             query.Order,
-            (page - 1) * pageSize,
+            (int)Math.Min((long)(page - 1) * pageSize, int.MaxValue),
             pageSize);
 
         NoteSearchPage result = await notes.SearchAsync(criteria, cancellationToken);

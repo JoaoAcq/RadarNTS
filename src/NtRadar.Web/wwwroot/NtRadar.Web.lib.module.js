@@ -60,6 +60,12 @@ function trapTab(event) {
         return;
     }
 
+    // Outro <dialog> modal aberto (ex.: o de reconexão do Blazor) fora da armadilha: deixa o Tab com ele
+    const otherModal = document.querySelector("dialog[open]");
+    if (otherModal && !otherModal.contains(trap)) {
+        return;
+    }
+
     const items = focusableIn(trap);
     if (items.length === 0) {
         event.preventDefault();

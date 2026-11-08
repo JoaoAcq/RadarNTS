@@ -16,7 +16,7 @@
         @if (ExternalLink.IsSafe(Detail.SelectedVersion.PdfUrl))
         {
             <dt>PDF</dt>
-            <dd><a class="docs-tab__pdf" href="@Detail.SelectedVersion.PdfUrl" target="_blank" rel="noopener noreferrer">Abrir o PDF original</a></dd>
+            <dd><a class="docs-tab__pdf" href="@Detail.SelectedVersion.PdfUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer">Abrir o PDF original</a></dd>
         }
 
         @if (!string.IsNullOrWhiteSpace(Detail.SelectedVersion.PdfSha256))
@@ -48,7 +48,7 @@
                     <li>
                         @if (ExternalLink.IsSafe(reference.Url))
                         {
-                            <a class="docs-tab__link" href="@reference.Url" target="_blank" rel="noopener noreferrer">@reference.Title</a>
+                            <a class="docs-tab__link" href="@reference.Url!.AbsoluteUri" target="_blank" rel="noopener noreferrer">@reference.Title</a>
                         }
                         else
                         {

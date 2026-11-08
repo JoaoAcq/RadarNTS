@@ -43,13 +43,14 @@ public class CollectorDisabledInTestsTests(CollectorDisabledInTestsTests.Connect
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
+            // A base vem primeiro: ela zera a connection string dos user-secrets, e esta fonte (adicionada depois) vence
+            base.ConfigureWebHost(builder);
+
             builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Default"] = "Host=localhost;Port=1;Database=radar_tests_never_used",
                 }));
-
-            base.ConfigureWebHost(builder);
         }
     }
 }

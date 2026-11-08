@@ -88,12 +88,14 @@ public sealed class TechnicalNoteSearchTests
     [InlineData(0, 0, 1, 1)]
     [InlineData(-5, 500, 1, TechnicalNoteSearchQuery.MaxPageSize)]
     [InlineData(2, 20, 2, 20)]
+    [InlineData(int.MaxValue, 100, TechnicalNoteSearchQuery.MaxPage, 100)]
     public async Task Search_ClampsPageAndPageSize(int page, int pageSize, int expectedPage, int expectedPageSize)
     {
         PagedResult<TechnicalNoteListItemDto> result = await CreateService().SearchTechnicalNotesAsync(new TechnicalNoteSearchQuery { Page = page, PageSize = pageSize });
 
         NoteSearchCriteria criteria = Assert.Single(_repository.SearchCalls);
         Assert.Equal((expectedPage - 1) * expectedPageSize, criteria.Skip);
+        Assert.True(criteria.Skip >= 0);
         Assert.Equal(expectedPageSize, criteria.Take);
         Assert.Equal(expectedPage, result.Page);
         Assert.Equal(expectedPageSize, result.PageSize);

@@ -28,6 +28,9 @@ public class RadarWebApplicationFactory : WebApplicationFactory<Program>
             {
                 [CollectorEnabledKey] = "false",
                 [DevelopmentSeeding.EnabledKey] = "false",
+                // Neutraliza os segredos da máquina de dev (user-secrets): os testes nunca usam o banco nem a IA reais
+                ["ConnectionStrings:Default"] = "",
+                ["NoteAnalyzer:ApiKey"] = "",
             }));
 
         builder.ConfigureTestServices(services =>

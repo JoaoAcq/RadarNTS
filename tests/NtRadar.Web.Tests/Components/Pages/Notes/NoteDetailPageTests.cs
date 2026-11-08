@@ -157,15 +157,17 @@ public class NoteDetailPageTests : BunitContext
     {
         IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail());
 
-        Assert.Equal("tablist", cut.Find("nav.note-detail__tabs").GetAttribute("role"));
-        IReadOnlyList<IElement> tabs = cut.FindAll("nav.note-detail__tabs a[role=tab]");
+        IElement nav = cut.Find("nav.note-detail__tabs");
+        Assert.Equal("Seções da análise", nav.GetAttribute("aria-label"));
+        Assert.Null(nav.GetAttribute("role"));
+        Assert.Empty(cut.FindAll("[role=tab], [role=tablist], [role=tabpanel], [aria-selected]"));
+        IReadOnlyList<IElement> tabs = cut.FindAll("nav.note-detail__tabs a");
         Assert.Equal(3, tabs.Count);
         Assert.Equal($"/notas/{NoteDetailTestData.NoteId}", tabs[0].GetAttribute("href"));
         Assert.Equal($"/notas/{NoteDetailTestData.NoteId}?aba=dev", tabs[1].GetAttribute("href"));
         Assert.Equal($"/notas/{NoteDetailTestData.NoteId}?aba=docs", tabs[2].GetAttribute("href"));
-        Assert.Equal("true", tabs[0].GetAttribute("aria-selected"));
-        Assert.Equal("false", tabs[1].GetAttribute("aria-selected"));
-        Assert.Equal("tabpanel", cut.Find(".note-detail__panel").GetAttribute("role"));
+        Assert.Equal("page", tabs[0].GetAttribute("aria-current"));
+        Assert.Null(tabs[1].GetAttribute("aria-current"));
     }
 
     [Fact]
@@ -174,7 +176,7 @@ public class NoteDetailPageTests : BunitContext
         var service = new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail(isLatest: false));
         IRenderedComponent<NoteDetail> cut = RenderPage(null, service: service, query: $"?versao={NoteDetailTestData.OldVersionId}");
 
-        IElement dev = cut.FindAll("nav.note-detail__tabs a[role=tab]")[1];
+        IElement dev = cut.FindAll("nav.note-detail__tabs a")[1];
         Assert.Equal($"/notas/{NoteDetailTestData.NoteId}?aba=dev&versao={NoteDetailTestData.OldVersionId}", dev.GetAttribute("href"));
     }
 
@@ -230,7 +232,7 @@ public class NoteDetailPageTests : BunitContext
     {
         IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail(), query: "?aba=dev");
 
-        Assert.Equal("true", cut.FindAll("nav.note-detail__tabs a[role=tab]")[1].GetAttribute("aria-selected"));
+        Assert.Equal("page", cut.FindAll("nav.note-detail__tabs a")[1].GetAttribute("aria-current"));
         Assert.Contains("Visão geral técnica.", cut.Find(".note-detail__panel").TextContent);
 
         IReadOnlyList<IElement> groups = cut.FindAll(".dev-tab__group");
@@ -297,7 +299,7 @@ public class NoteDetailPageTests : BunitContext
     {
         IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail(), query: "?aba=qualquer");
 
-        Assert.Equal("true", cut.FindAll("nav.note-detail__tabs a[role=tab]")[0].GetAttribute("aria-selected"));
+        Assert.Equal("page", cut.FindAll("nav.note-detail__tabs a")[0].GetAttribute("aria-current"));
     }
 
     // ---------- Estados da análise ----------

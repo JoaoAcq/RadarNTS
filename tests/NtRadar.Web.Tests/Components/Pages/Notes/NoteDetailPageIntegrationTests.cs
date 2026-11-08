@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using NtRadar.Application.Features.TechnicalNotes.Queries;
@@ -30,6 +32,54 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
         // Anônimo: nenhuma ação de revisão
         Assert.DoesNotContain("Promover", html);
         Assert.DoesNotContain("Concluir revisão", html);
+    }
+
+    private static TechnicalNoteDetailDto ReviewDetail() => NoteDetailTestData.Detail(
+        requiresReview: true,
+        content: NoteDetailTestData.Content(unverified: [NoteDetailTestData.Unverified()]));
+
+    // Marcador de componente interativo do Blazor: <!--Blazor:{"type":"server",...}-->
+    private static readonly Regex ServerMarker = new(@"<!--Blazor:\{[^>]*""type"":""server""", RegexOptions.Compiled);
+
+    [Fact]
+    public async Task Get_Anonymous_WithReviewPending_HasNoInteractiveServerComponent()
+    {
+        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(ReviewDetail()));
+
+        HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
+        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Datas em revisão", html);
+        Assert.DoesNotContain("Marco que a IA não comprovou no PDF.", html);
+        Assert.DoesNotContain("<!--Blazor:", html);
+        Assert.DoesNotMatch(ServerMarker, html);
+        Assert.DoesNotContain("Promover", html);
+        Assert.DoesNotContain("Concluir revisão", html);
+    }
+
+    [Fact]
+    public async Task Get_Authenticated_WithReviewPending_HasInteractiveServerComponent()
+    {
+        using var authFactory = new AuthWebApplicationFactory();
+        (HttpClient signedIn, _) = await AccountFlow.CreateSignedInClientAsync(authFactory);
+        signedIn.Dispose();
+
+        // O cliente da factory derivada (com o fake) precisa do cookie: refaz o login nela
+        using WebApplicationFactory<Program> withFake = authFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddScoped<ITechnicalNoteQueryService>(_ => new FakeTechnicalNoteQueryService(ReviewDetail()))));
+        (HttpClient client, _) = await AccountFlow.CreateSignedInClientAsync(withFake);
+        using (client)
+        {
+            HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
+            string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Matches(ServerMarker, html);
+            Assert.Contains("Concluir revisão", html);
+            Assert.Contains("Promover", html);
+        }
     }
 
     [Fact]

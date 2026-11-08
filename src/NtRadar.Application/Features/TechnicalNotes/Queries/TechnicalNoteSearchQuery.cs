@@ -12,6 +12,9 @@ public sealed record TechnicalNoteSearchQuery
 
     public const int MaxPageSize = 100;
 
+    // Página máxima aceita (valores maiores são ajustados); com MaxPageSize o offset nunca estoura int
+    public const int MaxPage = 10_000;
+
     // Textos maiores são cortados (busca não precisa de mais que isso)
     public const int MaxTextLength = 100;
 
