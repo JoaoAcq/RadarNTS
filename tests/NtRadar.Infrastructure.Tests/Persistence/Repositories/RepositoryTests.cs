@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.TechnicalNotes;
+using NtRadar.Application.Interfaces;
 using NtRadar.Domain.Entities;
 using NtRadar.Domain.Enums;
 using NtRadar.Infrastructure.Persistence;
@@ -324,6 +325,67 @@ public sealed class RepositoryTests : IDisposable
 
         await using NtRadarDbContext reading = NewContext();
         Assert.Equal("{\"headline\":\"Revisada\"}", (await reading.Analyses.SingleAsync(a => a.Id == latest.Id)).Content);
+    }
+
+    // ---------- Limpeza de NTs não vigentes (T-206) ----------
+
+    [Fact]
+    public async Task NoteCleanupRepository_ListNotesAsync_ReturnsOnlyTheCategorysNotes()
+    {
+        await SeedNoteAsync("2026.001", "NFE");
+        await SeedNoteAsync("2026.002", "CTE");
+
+        IReadOnlyList<StoredNote> notes = await new NoteCleanupRepository(_context).ListNotesAsync("NFE");
+
+        Assert.Equal("2026.001", Assert.Single(notes).Number);
+    }
+
+    [Fact]
+    public async Task NoteCleanupRepository_DeletesTheNoteWithAllItsDependentsAndKeepsTheOthers()
+    {
+        (TechnicalNote doomed, NoteVersion doomedVersion) = await SeedNoteAsync("2020.001");
+        (TechnicalNote kept, NoteVersion keptVersion) = await SeedNoteAsync("2026.001");
+        Tracking doomedTracking = Tracking.Create(Guid.NewGuid(), doomed.Id);
+        Tracking keptTracking = Tracking.Create(Guid.NewGuid(), kept.Id);
+        _context.AddRange(
+            doomedTracking,
+            keptTracking,
+            Annotation.Create(doomedTracking.Id, "nota", DateTimeOffset.UtcNow),
+            Annotation.Create(keptTracking.Id, "nota", DateTimeOffset.UtcNow),
+            Analysis.Create(doomedVersion.Id, "modelo", "{}", ImpactLevel.Low, DateTimeOffset.UtcNow),
+            Analysis.Create(keptVersion.Id, "modelo", "{}", ImpactLevel.Low, DateTimeOffset.UtcNow),
+            Milestone.Create(doomedVersion.Id, new DateOnly(2026, 12, 1), MilestoneType.Homologation, "Marco", null),
+            Milestone.Create(keptVersion.Id, new DateOnly(2026, 12, 1), MilestoneType.Homologation, "Marco", null));
+        await _context.SaveChangesAsync();
+
+        await using (NtRadarDbContext cleaning = NewContext())
+        {
+            NoteCleanupRepository repository = new(cleaning);
+            NoteDeletion deletion = (await repository.LoadForDeletionAsync(doomed.Id))!;
+            Assert.Equal((1, 1, 1, 1, 1), (deletion.Versions.Count, deletion.Analyses.Count, deletion.Milestones.Count, deletion.Trackings.Count, deletion.Annotations.Count));
+
+            deletion.Annotations.ToList().ForEach(repository.Remove);
+            deletion.Trackings.ToList().ForEach(repository.Remove);
+            deletion.Milestones.ToList().ForEach(repository.Remove);
+            deletion.Analyses.ToList().ForEach(repository.Remove);
+            deletion.Versions.ToList().ForEach(repository.Remove);
+            repository.Remove(deletion.Note);
+            await new UnitOfWork(cleaning).SaveChangesAsync();
+        }
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal(kept.Id, (await reading.TechnicalNotes.SingleAsync()).Id);
+        Assert.Equal(keptVersion.Id, (await reading.NoteVersions.SingleAsync()).Id);
+        Assert.Equal(keptVersion.Id, (await reading.Analyses.SingleAsync()).NoteVersionId);
+        Assert.Equal(keptVersion.Id, (await reading.Milestones.SingleAsync()).NoteVersionId);
+        Assert.Equal(keptTracking.Id, (await reading.Trackings.SingleAsync()).Id);
+        Assert.Equal(keptTracking.Id, (await reading.Annotations.SingleAsync()).TrackingId);
+    }
+
+    [Fact]
+    public async Task NoteCleanupRepository_LoadForDeletionAsync_ReturnsNullForUnknownNote()
+    {
+        Assert.Null(await new NoteCleanupRepository(_context).LoadForDeletionAsync(Guid.NewGuid()));
     }
 
     // ---------- Acompanhamento (T-501) ----------

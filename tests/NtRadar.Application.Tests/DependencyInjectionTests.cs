@@ -29,6 +29,7 @@ public class DependencyInjectionTests
         services.AddSingleton<IUnitOfWork>(store);
         services.AddSingleton<IAnalysisRepository>(store);
         services.AddSingleton<ITrackingRepository>(store);
+        services.AddSingleton<INoteCleanupRepository>(new FakeNoteCleanupRepository());
         services.AddSingleton<INoteReadRepository>(new FakeNoteReadRepository());
         services.AddSingleton<ICollectionRunRepository>(new FakeCollectionRunRepository());
         services.AddSingleton<INoteAnalyzer>(new FakeNoteAnalyzer());

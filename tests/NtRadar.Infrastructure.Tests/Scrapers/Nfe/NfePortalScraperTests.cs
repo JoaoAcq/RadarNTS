@@ -11,7 +11,7 @@ namespace NtRadar.Infrastructure.Tests.Scrapers.Nfe;
 public sealed class NfePortalScraperTests
 {
     private const string ValidListing =
-        "<html><body><div class=\"indentacaoConteudo\"><div class=\"indentacaoNormal\">"
+        "<html><body><div class=\"indentacaoConteudo\"><p class=\"tituloSessao\">Documentos vigentes</p><div class=\"indentacaoNormal\">"
         + "<p><a target=\"_blank\" href=\"exibirArquivo.aspx?conteudo=fpJlwzhffcQ=\"><span class=\"tituloConteudo\">Nota Técnica 2026.007 v.1.10 - Publicada em 01/10/2026 </span></a><br />Regras de validação<br /></p>"
         + "</div></div></body></html>";
 
@@ -55,7 +55,7 @@ public sealed class NfePortalScraperTests
 
     private static string Listing(params string[] entries)
     {
-        return "<html><body><div class=\"indentacaoConteudo\">" + string.Concat(entries) + "</div></body></html>";
+        return "<html><body><div class=\"indentacaoConteudo\"><p class=\"tituloSessao\">Documentos vigentes</p>" + string.Concat(entries) + "</div></body></html>";
     }
 
     private static HttpResponseMessage Html(byte[] body, string? charset)

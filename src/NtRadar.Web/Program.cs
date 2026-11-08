@@ -77,6 +77,16 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 
 var app = builder.Build();
 
+// Comando de manutenção (T-206): roda uma vez, imprime o resultado e encerra sem subir o servidor web
+if (MaintenanceCommands.IsCleanupRequested(args))
+{
+    Environment.ExitCode = await MaintenanceCommands.RunCleanupAsync(
+        app.Services,
+        MaintenanceCommands.IsDryRun(args),
+        Console.Out);
+    return;
+}
+
 // Dados fictícios de desenvolvimento (só em Development, com connection string; falha vira aviso no log)
 await app.SeedDevelopmentDataIfEnabledAsync();
 

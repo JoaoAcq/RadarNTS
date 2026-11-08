@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Application.Features.Maintenance;
 using NtRadar.Application.Features.PersonalTracking;
 using NtRadar.Application.Features.Radar;
 using NtRadar.Application.Features.TechnicalNotes;
@@ -31,6 +32,9 @@ public static class DependencyInjection
 
         // Acompanhamento pessoal (T-501): estado da NT para o usuário logado
         services.AddScoped<TrackingService>();
+
+        // Manutenção (T-206): limpeza de NTs não vigentes, disparada pelo comando --maintenance:cleanup-non-current-notes da Web
+        services.AddScoped<NonCurrentNotesCleanupService>();
 
         // Consultas das telas (T-407): só leitura, sobre o INoteReadRepository da Infrastructure
         services.AddScoped<ITechnicalNoteQueryService, TechnicalNoteQueryService>();

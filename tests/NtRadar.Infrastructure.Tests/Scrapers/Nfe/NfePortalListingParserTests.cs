@@ -31,6 +31,107 @@ public sealed class NfePortalListingParserTests
             + "</div></div></body></html>";
     }
 
+    private static string LoadFullFixture()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Scrapers", "Fixtures", "nfe-notas-tecnicas-completa.html");
+        return File.ReadAllText(path);
+    }
+
+    private static string Wrap(string content)
+    {
+        return "<div class=\"indentacaoConteudo\">" + content + "</div>";
+    }
+
+    private static string Section(string title)
+    {
+        return "<p class=\"tituloSessao\">" + title + "</p>";
+    }
+
+    [Fact]
+    public void ParseListing_FullFixture_ReadsOnlyCurrentDocumentsSection()
+    {
+        var listing = NfePortalListingParser.ParseListing(LoadFullFixture(), BaseUri);
+
+        // A página tem 326 itens no total: só os 109 da seção "Documentos vigentes" são lidos
+        Assert.True(listing.HasListingContainer);
+        Assert.Equal(109, listing.EntryCount);
+        Assert.Equal(109, listing.Publications.Count);
+    }
+
+    [Fact]
+    public void Parse_FullFixture_ExcludesEntriesOfTheNonCurrentSection()
+    {
+        var all = NfePortalListingParser.Parse(LoadFullFixture(), BaseUri);
+
+        // 2026.007 v.1.10 só aparece em "não vigentes"; a versão vigente é a 1.11
+        Assert.DoesNotContain(all, p => p.Number == "2026.007" && p.Version == "1.10");
+        Assert.Contains(all, p => p.Number == "2026.007" && p.Version == "1.11");
+    }
+
+    [Fact]
+    public void Parse_HtmlWithBothSections_IgnoresNonCurrentEntries()
+    {
+        var html = Wrap(
+            Section("Documentos vigentes")
+            + Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 01/01/2026")
+            + Section("Documentos não vigentes")
+            + Entry("Nota Técnica 2020.001 v.1.00 - Publicada em 01/01/2020"));
+
+        var single = Assert.Single(NfePortalListingParser.Parse(html, BaseUri));
+
+        Assert.Equal("2026.001", single.Number);
+    }
+
+    [Theory]
+    [InlineData("DOCUMENTOS VIGENTES")]
+    [InlineData("  Documentos   Vigentes ")]
+    public void Parse_CurrentSectionHeader_IsCaseAndSpaceTolerant(string header)
+    {
+        var html = Wrap(Section(header) + Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 01/01/2026"));
+
+        Assert.Single(NfePortalListingParser.Parse(html, BaseUri));
+    }
+
+    [Fact]
+    public void Parse_AccentlessNonCurrentHeader_EndsTheCurrentSection()
+    {
+        var html = Wrap(
+            Section("Documentos vigentes")
+            + Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 01/01/2026")
+            + Section("Documentos nao vigentes")
+            + Entry("Nota Técnica 2020.001 v.1.00 - Publicada em 01/01/2020"));
+
+        Assert.Single(NfePortalListingParser.Parse(html, BaseUri));
+    }
+
+    [Fact]
+    public void Parse_MissingCurrentSectionHeader_ThrowsInvalidDataException()
+    {
+        var html = Wrap(Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 01/01/2026"));
+
+        Assert.Throws<InvalidDataException>(() => NfePortalListingParser.Parse(html, BaseUri));
+    }
+
+    [Fact]
+    public void Parse_OnlyNonCurrentSectionPresent_ThrowsInvalidDataException()
+    {
+        var html = Wrap(Section("Documentos não vigentes") + Entry("Nota Técnica 2020.001 v.1.00 - Publicada em 01/01/2020"));
+
+        Assert.Throws<InvalidDataException>(() => NfePortalListingParser.Parse(html, BaseUri));
+    }
+
+    [Theory]
+    [InlineData("Nota Técnica NT2023.002_v1.02 - Publicada em 27/10/2026", "2023.002", "1.02")]
+    [InlineData("Nota Técnica NFC-e 2014.003 - v.1.02 - Publicada em 12/01/2015", "NFCE 2014.003", "1.02")]
+    [InlineData("Nota Técnica NFC-e 2014.001 - Publicada em 20/08/2014", "NFCE 2014.001", null)]
+    public void Parse_TitleVariants_AreRecognized(string title, string number, string? version)
+    {
+        var item = Assert.Single(NfePortalListingParser.Parse(Listing(Entry(title)), BaseUri));
+
+        Assert.Equal(number, item.Number);
+        Assert.Equal(version, item.Version);
+    }
+
     [Fact]
     public void Fixture_IsReadWithCorrectAccents()
     {

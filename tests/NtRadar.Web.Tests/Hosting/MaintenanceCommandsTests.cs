@@ -1,0 +1,116 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using NtRadar.Application.Features.Collection;
+using NtRadar.Application.Features.Maintenance;
+using NtRadar.Application.Interfaces;
+using NtRadar.Domain.Entities;
+using NtRadar.Web.Hosting;
+
+namespace NtRadar.Web.Tests.Hosting;
+
+// Comando de manutenção da T-206: leitura dos argumentos e saída no console
+public class MaintenanceCommandsTests
+{
+    [Theory]
+    [InlineData("--maintenance:cleanup-non-current-notes", true)]
+    [InlineData("--MAINTENANCE:CLEANUP-NON-CURRENT-NOTES", true)]
+    [InlineData("--dry-run", false)]
+    [InlineData("--urls", false)]
+    public void IsCleanupRequested_RecognizesTheCommandArgument(string arg, bool expected)
+    {
+        Assert.Equal(expected, MaintenanceCommands.IsCleanupRequested(["--other", arg]));
+    }
+
+    [Fact]
+    public void IsDryRun_OnlyWhenFlagIsPresent()
+    {
+        Assert.True(MaintenanceCommands.IsDryRun(["--maintenance:cleanup-non-current-notes", "--dry-run"]));
+        Assert.False(MaintenanceCommands.IsDryRun(["--maintenance:cleanup-non-current-notes"]));
+    }
+
+    [Fact]
+    public void FormatSummary_ShowsPerCategoryNumbersAndSkippedReason()
+    {
+        NonCurrentNotesCleanupSummary summary = new(
+            DryRun: true,
+            [
+                new CategoryCleanupResult("NFE", "nfe-portal", 109, ["2020.001", "2019.002"], 0, 0, null),
+                new CategoryCleanupResult("CTE", "cte-portal", 0, [], 0, 0, "listagem vazia"),
+            ]);
+
+        string text = MaintenanceCommands.FormatSummary(summary);
+
+        Assert.Contains("DRY RUN", text);
+        Assert.Contains("vigentes no portal: 109", text);
+        Assert.Contains("candidatas a apagar: 2", text);
+        Assert.Contains("2020.001", text);
+        Assert.Contains("ignorada: listagem vazia", text);
+        Assert.Contains("Total: 2 candidatas, 0 apagadas.", text);
+    }
+
+    private sealed class EmptyScraper : INoteSourceScraper
+    {
+        public string SourceName => "nfe-portal";
+
+        public string CategoryCode => "NFE";
+
+        public Task<IReadOnlyList<CollectedPublication>> CollectAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult<IReadOnlyList<CollectedPublication>>([]);
+        }
+    }
+
+    private sealed class NoOpCleanup : INoteCleanupRepository, IUnitOfWork
+    {
+        public Task<IReadOnlyList<StoredNote>> ListNotesAsync(string categoryCode, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<StoredNote>>([]);
+
+        public Task<NoteDeletion?> LoadForDeletionAsync(Guid technicalNoteId, CancellationToken cancellationToken = default)
+            => Task.FromResult<NoteDeletion?>(null);
+
+        public void Remove(Annotation annotation) { }
+
+        public void Remove(Tracking tracking) { }
+
+        public void Remove(Milestone milestone) { }
+
+        public void Remove(Analysis analysis) { }
+
+        public void Remove(NoteVersion version) { }
+
+        public void Remove(TechnicalNote note) { }
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_RunsTheServiceInAScopeAndPrintsTheSummary()
+    {
+        ServiceCollection services = new();
+        NoOpCleanup cleanup = new();
+        services.AddSingleton<INoteCleanupRepository>(cleanup);
+        services.AddSingleton<IUnitOfWork>(cleanup);
+        services.AddSingleton<INoteSourceScraper>(new EmptyScraper());
+        services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(NullLogger<>));
+        services.AddScoped<NonCurrentNotesCleanupService>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        StringWriter output = new();
+
+        int exitCode = await MaintenanceCommands.RunCleanupAsync(provider, dryRun: true, output);
+
+        Assert.Equal(MaintenanceCommands.Success, exitCode);
+        Assert.Contains("ignorada: listagem vazia", output.ToString());
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_UnexpectedFailure_PrintsMessageAndReturnsFailureCode()
+    {
+        await using ServiceProvider provider = new ServiceCollection().BuildServiceProvider();
+        StringWriter output = new();
+
+        int exitCode = await MaintenanceCommands.RunCleanupAsync(provider, dryRun: false, output);
+
+        Assert.Equal(MaintenanceCommands.Failure, exitCode);
+        Assert.Contains("Falha na limpeza", output.ToString());
+    }
+}
