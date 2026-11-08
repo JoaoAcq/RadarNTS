@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using NtRadar.Domain.Entities;
 using NtRadar.Infrastructure.Identity;
+using NtRadar.Infrastructure.Persistence.Entities;
 
 namespace NtRadar.Infrastructure.Persistence;
 
@@ -27,6 +28,9 @@ public sealed class NtRadarDbContext(DbContextOptions<NtRadarDbContext> options)
     public DbSet<Tracking> Trackings => Set<Tracking>();
 
     public DbSet<Annotation> Annotations => Set<Annotation>();
+
+    // Execuções da coleta (T-407), gravadas pelo Worker; dado operacional fora do domínio
+    public DbSet<CollectionRunEntity> CollectionRuns => Set<CollectionRunEntity>();
 
     // Versão do esquema do Identity fixa: sem isso ela viria das IdentityOptions do container,
     // e o modelo de design (dotnet-ef, sem container) poderia divergir do modelo em execução.

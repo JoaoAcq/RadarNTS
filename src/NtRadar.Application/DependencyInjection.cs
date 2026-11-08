@@ -3,7 +3,10 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Application.Features.Radar;
 using NtRadar.Application.Features.TechnicalNotes;
+using NtRadar.Application.Features.TechnicalNotes.Queries;
+using NtRadar.Application.Features.Timeline;
 
 namespace NtRadar.Application;
 
@@ -24,6 +27,14 @@ public static class DependencyInjection
 
         // Revisão humana da análise (T-304): promover marco não verificado, concluir revisão, recolocar Failed na fila
         services.AddScoped<AnalysisReviewService>();
+
+        // Consultas das telas (T-407): só leitura, sobre o INoteReadRepository da Infrastructure
+        services.AddScoped<ITechnicalNoteQueryService, TechnicalNoteQueryService>();
+        services.AddScoped<IRadarQueryService, RadarQueryService>();
+        services.AddScoped<ITimelineQueryService, TimelineQueryService>();
+
+        // Situação da coleta (T-407): o Worker grava cada execução, a barra superior lê a última
+        services.AddScoped<ICollectionStatusService, CollectionStatusService>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

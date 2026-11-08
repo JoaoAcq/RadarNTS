@@ -1,0 +1,76 @@
+/* Barra inferior: só no celular (< 640), fixa, respeitando a área segura do iPhone */
+.bottom-nav {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    border-top: 1px solid var(--color-border);
+    background: var(--color-surface);
+    box-shadow: 0 -4px 16px rgb(15 23 42 / 0.06);
+}
+
+@media (min-width: 640px) {
+    .bottom-nav {
+        display: none;
+    }
+}
+
+.bottom-nav__list {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: var(--bottom-nav-height);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+/* Alvo de toque de 48 px no mínimo (a barra tem 64 px) */
+.bottom-nav__list ::deep .bottom-nav__link {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    height: 100%;
+    min-height: 48px;
+    padding: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: color var(--duration-fast) var(--ease-out);
+}
+
+.bottom-nav__list ::deep .bottom-nav__link.active {
+    color: var(--color-primary);
+}
+
+/* Item ativo: traço no topo e fundo suave no ícone (não depende só da cor) */
+.bottom-nav__list ::deep .bottom-nav__link.active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 30%;
+    left: 30%;
+    height: 3px;
+    border-radius: 0 0 var(--radius-full) var(--radius-full);
+    background: var(--color-primary);
+}
+
+/* Mesmo recuo em todos os ícones, para os rótulos ficarem alinhados; só o ativo ganha o fundo */
+.bottom-nav__list ::deep .bottom-nav__link svg {
+    box-sizing: content-box;
+    padding: 2px 12px;
+    border-radius: var(--radius-full);
+    transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.bottom-nav__list ::deep .bottom-nav__link.active svg {
+    background: var(--color-primary-soft);
+}

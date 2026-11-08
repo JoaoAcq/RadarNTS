@@ -1,0 +1,23 @@
+@* Barra superior: marca (só no celular, onde não há menu lateral), status da coleta, atalho de busca e menu do usuário.
+   Fixa no topo, respeitando a área segura (env(safe-area-inset-*)). *@
+
+<header class="top-bar">
+    <a class="top-bar__brand" href="">
+        <Icon Name="radar" Size="24" Class="top-bar__brand-icon" />
+        <span>Radar<span class="top-bar__brand-accent">NTS</span></span>
+    </a>
+    <div class="top-bar__status">
+        <CollectionStatus />
+    </div>
+    <div class="top-bar__actions">
+        <a class="top-bar__icon-link" href="notas" aria-label="Buscar Notas Técnicas" title="Buscar Notas Técnicas">
+            <Icon Name="search" Size="20" />
+        </a>
+        <UserMenu Theme="Theme" />
+    </div>
+</header>
+
+@code {
+    [Parameter]
+    public ThemeMode Theme { get; set; }
+}

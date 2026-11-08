@@ -23,4 +23,14 @@ public static class DateFormat
     public static string Long(DateTimeOffset moment) => Long(BrazilTime.ToDate(moment));
 
     public static string Short(DateTimeOffset moment) => Short(BrazilTime.ToDate(moment));
+
+    // Data e hora de Brasília ("22/10/2026 às 13:05"), para instantes como o da última coleta
+    public static string ShortWithTime(DateTimeOffset moment)
+    {
+        DateTimeOffset local = TimeZoneInfo.ConvertTime(moment, BrazilTime.Zone);
+        return $"{Short(DateOnly.FromDateTime(local.DateTime))} às {local.ToString("HH':'mm", CultureInfo.InvariantCulture)}";
+    }
+
+    // Valor do atributo datetime de <time> para um instante
+    public static string Iso(DateTimeOffset moment) => moment.ToString("O", CultureInfo.InvariantCulture);
 }

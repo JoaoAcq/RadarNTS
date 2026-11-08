@@ -1,0 +1,36 @@
+@* Troca de tema sem JS: formulário POST (com antiforgery) para /Preferences/Theme, que grava o cookie e volta
+   para a página atual. Cada opção é um botão de envio com aria-pressed marcando o tema em uso. *@
+@using NtRadar.Web.Hosting
+@inject NavigationManager Navigation
+
+<form class="theme-toggle" action="@ThemeEndpoints.FormAction" method="post">
+    <AntiforgeryToken />
+    <input type="hidden" name="ReturnUrl" value="@CurrentLocation.LocalUrl(Navigation)" />
+    <fieldset class="theme-toggle__group">
+        <legend class="theme-toggle__legend">Tema</legend>
+        <div class="theme-toggle__options">
+            @foreach ((ThemeMode mode, string label, string icon) in Options)
+            {
+                <button type="submit" class="theme-toggle__option" name="Theme" value="@ThemePreference.ToValue(mode)"
+                        aria-pressed="@(mode == Theme ? "true" : "false")">
+                    <Icon Name="@icon" Size="16" />
+                    <span>@label</span>
+                </button>
+            }
+        </div>
+    </fieldset>
+</form>
+
+@code {
+    private static readonly (ThemeMode Mode, string Label, string Icon)[] Options =
+    [
+        (ThemeMode.Light, "Claro", "sun"),
+        (ThemeMode.Dark, "Escuro", "moon"),
+        (ThemeMode.System, "Sistema", "monitor"),
+    ];
+
+    [Parameter]
+    public ThemeMode Theme { get; set; }
+
+    public static string IconFor(ThemeMode mode) => Options.First(option => option.Mode == mode).Icon;
+}

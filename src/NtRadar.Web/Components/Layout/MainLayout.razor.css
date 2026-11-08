@@ -1,106 +1,100 @@
-/* Layout provisório migrado para os tokens (T-400); o layout responsivo definitivo é a T-401 */
-#blazor-error-ui {
-    background: var(--color-warning-soft);
-    color: var(--color-text);
-    bottom: 0;
-    box-shadow: var(--shadow-md);
-    box-sizing: border-box;
-    display: none;
-    left: 0;
-    padding: 0.6rem 1.25rem 0.7rem 1.25rem;
-    position: fixed;
-    width: 100%;
-    z-index: 1000;
-}
-
-    #blazor-error-ui .dismiss {
-        cursor: pointer;
-        position: absolute;
-        right: 0.75rem;
-        top: 0.5rem;
-    }
+/* Casca da aplicação (T-401). Mobile first: celular < 640 (barra superior + barra inferior),
+   tablet 640–1023 (trilho de 72 px), desktop ≥ 1024 (menu lateral de 264 px). */
 
 .app-shell {
     display: flex;
     min-height: 100vh;
+    min-height: 100dvh;
 }
 
-.sidebar {
-    width: 240px;
-    flex-shrink: 0;
-    background: var(--color-nav-bg);
-    color: var(--color-nav-text);
+.app-frame {
     display: flex;
-    flex-direction: column;
-    padding: var(--space-6) var(--space-4);
-    gap: var(--space-1);
-}
-
-.brand {
-    font-size: 1.25rem;
-    font-weight: 700;
-    margin-bottom: var(--space-6);
-}
-
-.sidebar ::deep .nav-item {
-    color: var(--color-nav-text-muted);
-    text-decoration: none;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
-    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
-}
-
-.sidebar ::deep .nav-item:hover {
-    color: var(--color-nav-text);
-    background: var(--color-nav-hover-bg);
-}
-
-.sidebar ::deep .nav-item.active {
-    background: var(--color-nav-active-bg);
-    color: var(--color-nav-active-text);
-}
-
-.content {
     flex: 1;
-    min-width: 0;
-    padding: var(--space-8) var(--page-gutter);
-}
-
-/* Área do usuário no rodapé do menu */
-.user-area {
-    margin-top: auto;
-    padding-top: var(--space-4);
-    border-top: 1px solid var(--color-nav-border);
-    display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    min-width: 0;
 }
 
-.user-email {
-    font-size: var(--text-sm);
-    color: var(--color-nav-text-muted);
-    overflow-wrap: anywhere;
+/* Celular: espaço embaixo para a barra inferior fixa (altura + área segura do iPhone) */
+.app-content {
+    flex: 1;
+    padding-top: var(--space-6);
+    padding-right: env(safe-area-inset-right, 0px);
+    padding-bottom: calc(var(--bottom-nav-height) + var(--space-6) + env(safe-area-inset-bottom, 0px));
+    padding-left: env(safe-area-inset-left, 0px);
+    outline: none;
 }
 
-.logout-form {
-    margin: 0;
+@media (min-width: 640px) {
+    .app-content {
+        padding-top: var(--space-8);
+        padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px));
+        padding-left: 0;
+    }
 }
 
-.user-action {
-    display: block;
-    width: 100%;
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-nav-control-border);
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--color-nav-text);
-    font: inherit;
-    text-align: center;
+/* "Pular para o conteúdo": fora da tela até receber foco pelo teclado */
+.skip-link {
+    position: fixed;
+    top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+    left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
+    z-index: 1100;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
     text-decoration: none;
-    cursor: pointer;
+    transform: translateY(-300%);
+    transition: transform var(--duration-fast) var(--ease-out);
 }
 
-.user-action:hover {
-    background: var(--color-nav-hover-bg);
-    color: var(--color-nav-text);
+.skip-link:focus,
+.skip-link:hover {
+    color: var(--color-on-primary);
+    transform: none;
 }
+
+/* Entrada da página: fade + 8 px. Reiniciada a cada navegação aprimorada (wwwroot/NtRadar.Web.lib.module.js);
+   desligada com prefers-reduced-motion */
+.page-enter {
+    animation: page-enter var(--duration-base) var(--ease-out) both;
+}
+
+@keyframes page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page-enter {
+        animation: none;
+    }
+}
+
+#blazor-error-ui {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    z-index: 1000;
+    display: none;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.6rem 1.25rem calc(0.7rem + env(safe-area-inset-bottom, 0px));
+    background: var(--color-warning-soft);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md);
+}
+
+    #blazor-error-ui .dismiss {
+        position: absolute;
+        top: 0.5rem;
+        right: 0.75rem;
+        cursor: pointer;
+    }

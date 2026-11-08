@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using NtRadar.Web.Hosting;
 using NtRadar.Worker.Collection;
 
 namespace NtRadar.Web.Tests.Support;
@@ -21,8 +22,13 @@ public class RadarWebApplicationFactory : WebApplicationFactory<Program>
     {
         builder.UseSetting(CollectorEnabledKey, "false");
 
+        // O seed de desenvolvimento também fica desligado: os testes não têm banco real
         builder.ConfigureAppConfiguration(configuration => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?> { [CollectorEnabledKey] = "false" }));
+            new Dictionary<string, string?>
+            {
+                [CollectorEnabledKey] = "false",
+                [DevelopmentSeeding.EnabledKey] = "false",
+            }));
 
         builder.ConfigureTestServices(services =>
         {

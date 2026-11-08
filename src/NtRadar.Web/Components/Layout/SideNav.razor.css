@@ -1,0 +1,171 @@
+/* Menu lateral: escondido no celular; trilho de 72 px no tablet; 264 px no desktop */
+.side-nav {
+    display: none;
+}
+
+@media (min-width: 640px) {
+    .side-nav {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        flex-shrink: 0;
+        width: calc(var(--rail-width) + env(safe-area-inset-left, 0px));
+        height: 100vh;
+        height: 100dvh;
+        padding: calc(var(--space-4) + env(safe-area-inset-top, 0px)) var(--space-3) var(--space-4) calc(var(--space-3) + env(safe-area-inset-left, 0px));
+        background: var(--color-nav-bg);
+        color: var(--color-nav-text);
+    }
+}
+
+@media (min-width: 1024px) {
+    .side-nav {
+        width: calc(var(--sidebar-width) + env(safe-area-inset-left, 0px));
+        padding-right: var(--space-4);
+        padding-left: calc(var(--space-4) + env(safe-area-inset-left, 0px));
+    }
+}
+
+.side-nav__brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    min-height: var(--touch-target);
+    margin-bottom: var(--space-6);
+    color: var(--color-nav-text);
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+}
+
+.side-nav__brand:hover {
+    color: var(--color-nav-text);
+}
+
+.side-nav__brand ::deep .side-nav__brand-icon {
+    flex-shrink: 0;
+    color: var(--color-nav-accent);
+}
+
+.side-nav__brand-accent {
+    color: var(--color-nav-accent);
+}
+
+.side-nav__brand-text,
+.side-nav__section {
+    display: none;
+}
+
+.side-nav__section {
+    margin: 0 0 var(--space-2);
+    padding-inline: var(--space-3);
+    font-size: var(--text-eyebrow);
+    font-weight: 700;
+    letter-spacing: var(--tracking-eyebrow);
+    text-transform: uppercase;
+    color: var(--color-nav-text-muted);
+}
+
+.side-nav__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.side-nav__list ::deep .side-nav__link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    min-height: 48px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    color: var(--color-nav-text-muted);
+    font-weight: 500;
+    text-decoration: none;
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.side-nav__list ::deep .side-nav__link:hover {
+    color: var(--color-nav-text);
+    background: var(--color-nav-hover-bg);
+}
+
+/* Item ativo: fundo translúcido + barra de 3 px à esquerda (além do aria-current) */
+.side-nav__list ::deep .side-nav__link.active {
+    background: var(--color-nav-active-bg);
+    color: var(--color-nav-active-text);
+}
+
+.side-nav__list ::deep .side-nav__link.active::before {
+    content: "";
+    position: absolute;
+    top: 22%;
+    bottom: 22%;
+    left: 0;
+    width: 3px;
+    border-radius: var(--radius-full);
+    background: var(--color-nav-accent);
+}
+
+/* Trilho (tablet): o rótulo vira dica ao lado do ícone, no hover e no foco */
+.side-nav__list ::deep .side-nav__label {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + var(--space-3));
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-nav-bg-solid);
+    color: var(--color-nav-text);
+    font-size: var(--text-sm);
+    white-space: nowrap;
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-4px, -50%);
+    transition: opacity var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
+}
+
+.side-nav__list ::deep .side-nav__link:hover .side-nav__label,
+.side-nav__list ::deep .side-nav__link:focus-visible .side-nav__label {
+    opacity: 1;
+    transform: translate(0, -50%);
+}
+
+/* Desktop: menu completo, rótulo ao lado do ícone */
+@media (min-width: 1024px) {
+    .side-nav__brand {
+        justify-content: flex-start;
+        padding-inline: var(--space-3);
+    }
+
+    .side-nav__brand-text,
+    .side-nav__section {
+        display: block;
+    }
+
+    .side-nav__list ::deep .side-nav__link {
+        justify-content: flex-start;
+    }
+
+    .side-nav__list ::deep .side-nav__label,
+    .side-nav__list ::deep .side-nav__link:hover .side-nav__label,
+    .side-nav__list ::deep .side-nav__link:focus-visible .side-nav__label {
+        position: static;
+        padding: 0;
+        background: none;
+        color: inherit;
+        font-size: inherit;
+        box-shadow: none;
+        opacity: 1;
+        transform: none;
+    }
+}

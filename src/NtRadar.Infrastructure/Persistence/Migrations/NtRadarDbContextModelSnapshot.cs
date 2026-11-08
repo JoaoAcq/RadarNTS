@@ -596,6 +596,61 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                     b.ToTable("app_user", (string)null);
                 });
 
+            modelBuilder.Entity("NtRadar.Infrastructure.Persistence.Entities.CollectionRunEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("FailedSources")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_sources");
+
+                    b.Property<int>("Failures")
+                        .HasColumnType("integer")
+                        .HasColumnName("failures");
+
+                    b.Property<DateTimeOffset>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<bool>("FullSweep")
+                        .HasColumnType("boolean")
+                        .HasColumnName("full_sweep");
+
+                    b.Property<int>("NewNotes")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_notes");
+
+                    b.Property<int>("NewVersions")
+                        .HasColumnType("integer")
+                        .HasColumnName("new_versions");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("integer")
+                        .HasColumnName("outcome");
+
+                    b.Property<int>("Revised")
+                        .HasColumnType("integer")
+                        .HasColumnName("revised");
+
+                    b.Property<int>("Sources")
+                        .HasColumnType("integer")
+                        .HasColumnName("sources");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_collection_run");
+
+                    b.HasIndex("FinishedAt")
+                        .HasDatabaseName("ix_collection_run_finished_at");
+
+                    b.ToTable("collection_run", (string)null);
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", null)

@@ -19,6 +19,7 @@ public sealed class CollectionWorkerTests : IAsyncDisposable
 
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 10, 21, 0, 0, 0, TimeSpan.Zero));
     private readonly CollectionRunLog _log = new();
+    private readonly CollectionStatusLog _status = new();
     private ServiceProvider? _provider;
 
     public async ValueTask DisposeAsync()
@@ -56,6 +57,8 @@ public sealed class CollectionWorkerTests : IAsyncDisposable
         services.AddSingleton<TimeProvider>(_time);
         services.AddSingleton(_log);
         services.AddScoped<ICollectionService, FakeCollectionService>();
+        services.AddSingleton(_status);
+        services.AddScoped<ICollectionStatusService, FakeCollectionStatusService>();
         services.AddWorker();
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
@@ -143,6 +146,56 @@ public sealed class CollectionWorkerTests : IAsyncDisposable
         Assert.False(worker.ExecuteTask!.IsCompleted);
         await worker.StopAsync(CancellationToken.None);
         Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+    }
+
+    // T-407: cada execução é gravada para a barra superior, com o resultado (a que lançou exceção como Failed)
+    [Fact]
+    public async Task EachRun_IsRecordedWithItsOutcome()
+    {
+        _log.FailingRuns.Add(2);
+        CollectionWorker worker = CreateWorker(EnabledSettings());
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilRunAsync(1, TimeSpan.FromMinutes(30));
+        await AdvanceUntilRunAsync(2, TimeSpan.FromHours(2));
+        await AdvanceUntilRunAsync(3, TimeSpan.FromHours(2));
+        await WaitForRecordsAsync(3);
+
+        Assert.Equal(
+            [CollectionRunOutcome.Succeeded, CollectionRunOutcome.Failed, CollectionRunOutcome.Succeeded],
+            _status.Runs.Select(run => run.Outcome));
+        Assert.Equal([true, false, false], _status.Runs.Select(run => run.FullSweep));
+        Assert.All(_status.Runs, run => Assert.True(run.StartedAt <= run.FinishedAt));
+        Assert.Equal(1, _status.Runs[0].NewNotes);
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RecordingFailure_DoesNotStopTheLoop()
+    {
+        _status.FailRecording = true;
+        CollectionWorker worker = CreateWorker(EnabledSettings());
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilRunAsync(1, TimeSpan.FromMinutes(30));
+        await AdvanceUntilRunAsync(2, TimeSpan.FromHours(2));
+        await WaitForRecordsAsync(2);
+
+        Assert.Equal(2, _status.Attempts);
+        Assert.False(worker.ExecuteTask!.IsCompleted);
+        await worker.StopAsync(CancellationToken.None);
+        Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+    }
+
+    // A gravação acontece logo depois da coleta, na thread do worker
+    private async Task WaitForRecordsAsync(int expected)
+    {
+        for (int i = 0; i < 100 && _status.Attempts < expected; i++)
+        {
+            await _status.WaitForRecordAsync(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.Equal(expected, _status.Attempts);
     }
 
     [Fact]

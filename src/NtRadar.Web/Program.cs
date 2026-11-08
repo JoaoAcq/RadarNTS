@@ -54,6 +54,11 @@ builder.Services.AddHealthChecks();
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Countdown>();
 
+// Layout (T-401): status da coleta na barra superior, lido da consulta da Application (T-407).
+// O registro "desconhecido" (TryAdd) só vale se nenhuma outra fonte tiver sido registrada antes
+builder.Services.AddScoped<ICollectionStatusSource, ApplicationCollectionStatusSource>();
+builder.Services.TryAddScoped<ICollectionStatusSource, UnknownCollectionStatusSource>();
+
 // Interface só em português do Brasil: datas, números e mensagens em pt-BR independentemente do navegador
 const string PortugueseCulture = "pt-BR";
 builder.Services.Configure<RequestLocalizationOptions>(options =>
@@ -65,6 +70,9 @@ builder.Services.Configure<RequestLocalizationOptions>(options =>
 });
 
 var app = builder.Build();
+
+// Dados fictícios de desenvolvimento (só em Development, com connection string; falha vira aviso no log)
+await app.SeedDevelopmentDataIfEnabledAsync();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -93,6 +101,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapAccountEndpoints();
+app.MapThemeEndpoints();
 
 app.Run();
 

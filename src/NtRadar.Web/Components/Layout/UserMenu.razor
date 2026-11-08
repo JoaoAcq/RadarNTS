@@ -1,0 +1,57 @@
+@* Menu do usuário na barra superior. Logado: avatar com a inicial + e-mail, abrindo (via <details>, sem JS)
+   o tema e o "Sair" (POST com antiforgery). Anônimo: botão de tema + link "Entrar". *@
+@using System.Security.Claims
+@using NtRadar.Web.Authentication
+
+<div class="user-menu">
+    <AuthorizeView>
+        <Authorized>
+            @{
+                string display = DisplayName(context.User);
+            }
+            <details class="menu" data-menu>
+                <summary class="menu__trigger user-menu__trigger" aria-label="@($"Menu do usuário ({display})")">
+                    <span class="avatar" aria-hidden="true">@Initial(display)</span>
+                    <span class="user-menu__email">@display</span>
+                    <Icon Name="chevron-down" Size="16" Class="menu__chevron" />
+                </summary>
+                <div class="menu__panel">
+                    <p class="menu__caption">Conectado como <strong>@display</strong></p>
+                    <ThemeToggle Theme="Theme" />
+                    <form action="@LogoutAction" method="post" class="menu__form">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="/" />
+                        <button type="submit" class="menu__item"><Icon Name="log-out" Size="18" /><span>Sair</span></button>
+                    </form>
+                </div>
+            </details>
+        </Authorized>
+        <NotAuthorized>
+            <details class="menu" data-menu>
+                <summary class="menu__trigger menu__trigger--icon" aria-label="Tema">
+                    <Icon Name="@ThemeToggle.IconFor(Theme)" Size="20" />
+                </summary>
+                <div class="menu__panel">
+                    <ThemeToggle Theme="Theme" />
+                </div>
+            </details>
+            <a class="user-menu__signin" href="Account/Login">Entrar</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</div>
+
+@code {
+    // Relativo à <base href="/">, como os demais links do layout
+    private static readonly string LogoutAction = AccountEndpoints.LogoutPath.TrimStart('/');
+
+    [Parameter]
+    public ThemeMode Theme { get; set; }
+
+    private static string DisplayName(ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.Email) ?? user.Identity?.Name ?? "Usuário";
+
+    private static string Initial(string display) =>
+        display.Length > 0 && char.IsLetterOrDigit(display[0])
+            ? char.ToUpperInvariant(display[0]).ToString()
+            : "?";
+}

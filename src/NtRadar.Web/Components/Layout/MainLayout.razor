@@ -1,40 +1,40 @@
-@using System.Security.Claims
 @inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+@* Casca da aplicação (FRONTEND-PLAN §3): menu lateral (desktop) ou trilho (tablet), barra superior e, no celular,
+   barra inferior. O <main> recebe o foco do link "Pular para o conteúdo" e a animação de entrada da página. *@
+
+<a class="skip-link" href="@CurrentLocation.Anchor(Navigation, MainId)">Pular para o conteúdo</a>
 
 <div class="app-shell">
-    <nav class="sidebar">
-        <div class="brand">RadarNTS</div>
-        <NavLink class="nav-item" href="" Match="NavLinkMatch.All">Visão geral</NavLink>
-        <NavLink class="nav-item" href="notas">Notas Técnicas</NavLink>
-        <NavLink class="nav-item" href="cronograma">Cronograma</NavLink>
-        <NavLink class="nav-item" href="perfil">Meu perfil</NavLink>
-
-        @* Área do usuário: e-mail e "Sair" (POST com antiforgery) quando logado; "Entrar" caso contrário *@
-        <div class="user-area">
-            <AuthorizeView>
-                <Authorized>
-                    <span class="user-email" title="Usuário conectado">
-                        @(context.User.FindFirstValue(ClaimTypes.Email) ?? context.User.Identity?.Name)
-                    </span>
-                    <form action="Account/Logout" method="post" class="logout-form">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="/" />
-                        <button type="submit" class="user-action">Sair</button>
-                    </form>
-                </Authorized>
-                <NotAuthorized>
-                    <a href="Account/Login" class="user-action">Entrar</a>
-                </NotAuthorized>
-            </AuthorizeView>
-        </div>
-    </nav>
-    <main class="content">
-        @Body
-    </main>
+    <SideNav />
+    <div class="app-frame">
+        <TopBar Theme="_theme" />
+        <main id="@MainId" class="app-content page-enter" tabindex="-1">
+            <div class="page-container">
+                @Body
+            </div>
+        </main>
+    </div>
 </div>
+
+<BottomNav />
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocorreu um erro inesperado.
     <a href="." class="reload">Recarregar</a>
     <span class="dismiss">🗙</span>
 </div>
+
+@code {
+    private const string MainId = "conteudo";
+
+    private ThemeMode _theme;
+
+    // Só existe no SSR (o layout não é interativo); sem ele o tema segue o sistema
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnParametersSet() =>
+        _theme = ThemePreference.FromCookie(HttpContext?.Request.Cookies[ThemePreference.CookieName]);
+}

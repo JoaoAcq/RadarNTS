@@ -1,0 +1,60 @@
+/* Indicador da coleta: ícone na cor do tom + texto. No celular só o ícone aparece (texto para leitor de tela e title). */
+.collection-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 32px;
+    margin: 0;
+    padding: var(--space-1) var(--space-3);
+    border-radius: var(--radius-full);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.collection-status ::deep .collection-status__icon {
+    flex-shrink: 0;
+}
+
+.collection-status--neutral { background: var(--color-neutral-soft); color: var(--color-neutral); }
+.collection-status--success { background: var(--color-success-soft); color: var(--color-success); }
+.collection-status--warning { background: var(--color-warning-soft); color: var(--color-warning); }
+.collection-status--danger { background: var(--color-danger-soft); color: var(--color-danger); }
+.collection-status--info { background: var(--color-info-soft); color: var(--color-info); }
+
+/* Coletando: o ícone gira devagar (parado com prefers-reduced-motion) */
+.collection-status--info ::deep .collection-status__icon {
+    animation: collection-spin 1.6s linear infinite;
+}
+
+@keyframes collection-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .collection-status--info ::deep .collection-status__icon {
+        animation: none;
+    }
+}
+
+/* Celular: só o ícone, com o texto disponível para leitores de tela */
+@media (max-width: 639.98px) {
+    .collection-status {
+        padding: var(--space-2);
+    }
+
+    .collection-status__text {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+}

@@ -1,0 +1,37 @@
+@* Indicador da coleta na barra superior: cor + ícone + texto (a cor nunca vai sozinha).
+   No celular o texto fica só para leitores de tela e para a dica (title). Falha da fonte = "sem registro". *@
+@inject ICollectionStatusSource Source
+@inject TimeProvider TimeProvider
+@inject ILogger<CollectionStatus> Logger
+
+<p class="@CssClass" data-health="@_display.Health.ToString().ToLowerInvariant()" title="@Title">
+    <Icon Name="@_display.Icon" Size="16" Class="collection-status__icon" />
+    <span class="collection-status__text">@_display.Text</span>
+</p>
+
+@code {
+    private CollectionStatusView _view = CollectionStatusView.Unknown;
+    private CollectionStatusDisplay _display = CollectionStatusDisplay.Describe(CollectionStatusView.Unknown, DateTimeOffset.MinValue);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _view = await Source.GetAsync();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O indicador é secundário: um erro ao ler o status não pode derrubar o layout de todas as páginas
+            Logger.LogWarning(exception, "Não foi possível ler o status da coleta");
+            _view = CollectionStatusView.Unknown;
+        }
+
+        _display = CollectionStatusDisplay.Describe(_view, TimeProvider.GetUtcNow());
+    }
+
+    private string CssClass => Css.Join("collection-status", Css.ToneModifier("collection-status", _display.Tone));
+
+    private string Title => _view.LastRunAt is { } lastRunAt
+        ? $"Última coleta em {DateFormat.ShortWithTime(lastRunAt)}"
+        : _display.Text;
+}

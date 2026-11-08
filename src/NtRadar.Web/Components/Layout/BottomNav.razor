@@ -1,0 +1,16 @@
+@* Barra inferior do celular (< 640): os mesmos 4 destinos do menu, ícone + rótulo curto, alvo de toque de 48 px
+   e espaço para a área segura do iPhone (env(safe-area-inset-bottom)). *@
+
+<nav class="bottom-nav" aria-label="Navegação inferior">
+    <ul class="bottom-nav__list">
+        @foreach (NavigationItem item in NavigationItems.All)
+        {
+            <li>
+                <NavLink class="bottom-nav__link" href="@item.Href" Match="@item.Match">
+                    <Icon Name="@item.Icon" Size="22" />
+                    <span class="bottom-nav__label">@item.ShortLabel</span>
+                </NavLink>
+            </li>
+        }
+    </ul>
+</nav>

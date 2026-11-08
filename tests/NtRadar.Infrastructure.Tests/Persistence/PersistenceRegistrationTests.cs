@@ -37,6 +37,8 @@ public sealed class PersistenceRegistrationTests
     [InlineData(typeof(IMilestoneRepository), typeof(MilestoneRepository))]
     [InlineData(typeof(IAnalysisRepository), typeof(AnalysisRepository))]
     [InlineData(typeof(IUnitOfWork), typeof(UnitOfWork))]
+    [InlineData(typeof(INoteReadRepository), typeof(NoteReadRepository))]
+    [InlineData(typeof(ICollectionRunRepository), typeof(CollectionRunRepository))]
     public void AddInfrastructure_RegistersPersistenceContractsAsScoped(Type contract, Type implementation)
     {
         IConfiguration configuration = new ConfigurationBuilder()

@@ -1,0 +1,22 @@
+@* Menu lateral: 264 px no desktop (≥ 1024) e trilho de 72 px só com ícones no tablet (640–1023), com o rótulo
+   como dica. Some no celular (< 640), onde a BottomNav assume. Fundo azul-noite fixo nos dois temas. *@
+
+<nav class="side-nav" aria-label="Menu principal">
+    <a class="side-nav__brand" href="" title="RadarNTS">
+        <Icon Name="radar" Size="28" Class="side-nav__brand-icon" />
+        <span class="side-nav__brand-text">Radar<span class="side-nav__brand-accent">NTS</span></span>
+    </a>
+
+    <p class="side-nav__section" aria-hidden="true">Portal</p>
+    <ul class="side-nav__list">
+        @foreach (NavigationItem item in NavigationItems.All)
+        {
+            <li>
+                <NavLink class="side-nav__link" href="@item.Href" Match="@item.Match" title="@item.Label">
+                    <Icon Name="@item.Icon" Size="20" />
+                    <span class="side-nav__label">@item.Label</span>
+                </NavLink>
+            </li>
+        }
+    </ul>
+</nav>

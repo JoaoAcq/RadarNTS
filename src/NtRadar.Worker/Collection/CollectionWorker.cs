@@ -20,6 +20,7 @@ namespace NtRadar.Worker.Collection;
 // T-304: com a análise desligada ou parada pelo limite do provedor, cada execução ainda recupera as análises presas em
 // InProgress (IAnalysisService.RecoverStuckAsync, sem chamar a IA); senão uma versão presa faria toda coleta adiar a
 // revisão dela e virar varredura completa.
+// T-407: cada execução (com resumo ou com exceção) é gravada pelo ICollectionStatusService, para a barra superior.
 public sealed class CollectionWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<CollectorOptions> options,
@@ -98,6 +99,7 @@ public sealed class CollectionWorker(
             PdfTimeout = settings.PdfTimeout,
         };
 
+        CollectionRunRecord run;
         try
         {
             await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
@@ -113,13 +115,33 @@ public sealed class CollectionWorker(
             _retryDeferredRevisions = summary.DeferredRevisions > 0;
 
             LogSummary(summary, fullSweep, timeProvider.GetUtcNow() - startedAt);
+            run = CollectionRunRecord.FromSummary(startedAt, timeProvider.GetUtcNow(), fullSweep, summary);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Execução da coleta falhou; nova tentativa no próximo intervalo.");
+            run = CollectionRunRecord.FromFailure(startedAt, timeProvider.GetUtcNow(), fullSweep);
         }
 
+        await RecordRunAsync(run, stoppingToken);
         await RunAnalysisAsync(settings, analyzerOptions.Value, stoppingToken);
+    }
+
+    // T-407: grava a execução para a barra superior (CollectionStatus), num escopo próprio (o DbContext da coleta pode ter
+    // ficado com entidades recusadas). Falha ao gravar só vai para o log: não impede a análise nem a próxima coleta
+    private async Task RecordRunAsync(CollectionRunRecord run, CancellationToken stoppingToken)
+    {
+        try
+        {
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+            ICollectionStatusService status = scope.ServiceProvider.GetRequiredService<ICollectionStatusService>();
+
+            await status.RecordRunAsync(run, stoppingToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Não foi possível gravar a situação da coleta ({Outcome}).", run.Outcome);
+        }
     }
 
     private async Task RunAnalysisAsync(CollectorOptions collector, AnalyzerOptions analyzer, CancellationToken stoppingToken)

@@ -4,6 +4,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Application.Features.Radar;
+using NtRadar.Application.Features.TechnicalNotes.Queries;
+using NtRadar.Application.Features.Timeline;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Application.Interfaces;
 using NtRadar.Application.Tests.Fakes;
@@ -24,6 +27,8 @@ public class DependencyInjectionTests
         services.AddSingleton<IMilestoneRepository>(store);
         services.AddSingleton<IUnitOfWork>(store);
         services.AddSingleton<IAnalysisRepository>(store);
+        services.AddSingleton<INoteReadRepository>(new FakeNoteReadRepository());
+        services.AddSingleton<ICollectionRunRepository>(new FakeCollectionRunRepository());
         services.AddSingleton<INoteAnalyzer>(new FakeNoteAnalyzer());
         services.AddSingleton<IPdfTextExtractor>(new FakePdfTextExtractor());
         services.AddSingleton<IPdfDownloader>(new FakePdfDownloader());
@@ -40,6 +45,10 @@ public class DependencyInjectionTests
         Assert.IsType<CollectionService>(scope.ServiceProvider.GetRequiredService<ICollectionService>());
         Assert.IsType<AnalysisService>(scope.ServiceProvider.GetRequiredService<IAnalysisService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<AnalysisReviewService>());
+        Assert.IsType<RadarQueryService>(scope.ServiceProvider.GetRequiredService<IRadarQueryService>());
+        Assert.IsType<TechnicalNoteQueryService>(scope.ServiceProvider.GetRequiredService<ITechnicalNoteQueryService>());
+        Assert.IsType<TimelineQueryService>(scope.ServiceProvider.GetRequiredService<ITimelineQueryService>());
+        Assert.IsType<CollectionStatusService>(scope.ServiceProvider.GetRequiredService<ICollectionStatusService>());
         Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
     }
 }

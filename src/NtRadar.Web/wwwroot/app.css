@@ -223,6 +223,12 @@
     --content-max: 1280px;
     --touch-target: 44px;
 
+    /* Casca do layout (T-401) */
+    --sidebar-width: 264px;           /* menu lateral no desktop (≥ 1024) */
+    --rail-width: 72px;               /* trilho no tablet (640–1023) */
+    --top-bar-height: 64px;
+    --bottom-nav-height: 64px;        /* barra inferior no celular (< 640), sem a área segura */
+
     /* Forma */
     --radius-sm: 8px;
     --radius-md: 12px;

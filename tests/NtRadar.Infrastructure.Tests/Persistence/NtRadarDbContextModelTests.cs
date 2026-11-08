@@ -8,6 +8,7 @@ using NtRadar.Domain.Entities;
 using Annotation = NtRadar.Domain.Entities.Annotation;
 using NtRadar.Infrastructure.Identity;
 using NtRadar.Infrastructure.Persistence;
+using NtRadar.Infrastructure.Persistence.Entities;
 
 namespace NtRadar.Infrastructure.Tests.Persistence;
 
@@ -85,7 +86,7 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
         string[] expected =
         [
             "analysis", "annotation", "app_role", "app_role_claim", "app_user", "app_user_claim",
-            "app_user_login", "app_user_role", "app_user_token", "category", "milestone",
+            "app_user_login", "app_user_role", "app_user_token", "category", "collection_run", "milestone",
             "note_version", "technical_note", "tracking", "user_category",
         ];
 
@@ -364,6 +365,20 @@ public sealed partial class NtRadarDbContextModelTests : IDisposable
         // Compara o snapshot da última migration com o modelo atual (sem conectar no banco)
         Assert.NotEmpty(_context.Database.GetMigrations());
         Assert.False(_context.Database.HasPendingModelChanges());
+    }
+
+    // T-407: execuções da coleta (dado operacional, fora do domínio), instantes em timestamptz e resultado como inteiro
+    [Fact]
+    public void CollectionRun_IsMappedWithUtcTimestampsIntegerOutcomeAndFinishedAtIndex()
+    {
+        IEntityType entity = GetEntity(typeof(CollectionRunEntity));
+
+        Assert.Equal("collection_run", entity.GetTableName());
+        Assert.Equal("timestamp with time zone", GetProperty(typeof(CollectionRunEntity), nameof(CollectionRunEntity.StartedAt)).GetColumnType());
+        Assert.Equal("finished_at", GetProperty(typeof(CollectionRunEntity), nameof(CollectionRunEntity.FinishedAt)).GetColumnName());
+        Assert.Equal(typeof(int), GetProperty(typeof(CollectionRunEntity), nameof(CollectionRunEntity.Outcome)).GetProviderClrType());
+        Assert.Equal(ValueGenerated.Never, GetProperty(typeof(CollectionRunEntity), nameof(CollectionRunEntity.Id)).ValueGenerated);
+        Assert.Equal("ix_collection_run_finished_at", GetIndex(typeof(CollectionRunEntity), nameof(CollectionRunEntity.FinishedAt)).GetDatabaseName());
     }
 
     private IEntityType GetEntity(Type clrType)

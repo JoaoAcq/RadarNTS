@@ -61,6 +61,8 @@ public sealed class AnalysisAfterCollectionTests : IAsyncDisposable
         services.AddSingleton(_analyses);
         services.AddScoped<ICollectionService, FakeCollectionService>();
         services.AddScoped<IAnalysisService, FakeAnalysisService>();
+        services.AddSingleton(new CollectionStatusLog());
+        services.AddScoped<ICollectionStatusService, FakeCollectionStatusService>();
         services.AddWorker();
 
         _provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });

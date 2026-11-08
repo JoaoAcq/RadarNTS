@@ -1,13 +1,21 @@
-﻿<!DOCTYPE html>
-@* Tema: sem data-theme o CSS segue prefers-color-scheme; a T-401 grava a escolha em cookie e preenche data-theme aqui *@
-<html lang="pt-BR">
+<!DOCTYPE html>
+@* Tema: o cookie "radar-theme" (gravado pelo POST /Preferences/Theme) vira data-theme já no SSR, sem "piscar";
+   sem cookie (ou com valor inválido) não há data-theme e o CSS segue prefers-color-scheme. *@
+<html lang="pt-BR" data-theme="@DataTheme">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#F5F7FB" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="@ColorScheme" />
+    @if (_theme == ThemeMode.System)
+    {
+        <meta name="theme-color" content="@LightThemeColor" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="@DarkThemeColor" media="(prefers-color-scheme: dark)" />
+    }
+    else
+    {
+        <meta name="theme-color" content="@(_theme == ThemeMode.Dark ? DarkThemeColor : LightThemeColor)" />
+    }
     <base href="/" />
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["app.css"]" />
@@ -23,3 +31,26 @@
 </body>
 
 </html>
+
+@code {
+    // Cores da barra do navegador no celular (iguais ao --color-bg de cada tema)
+    private const string LightThemeColor = "#F5F7FB";
+    private const string DarkThemeColor = "#0B1220";
+
+    private ThemeMode _theme;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnInitialized() =>
+        _theme = ThemePreference.FromCookie(HttpContext?.Request.Cookies[ThemePreference.CookieName]);
+
+    private string? DataTheme => ThemePreference.DataTheme(_theme);
+
+    private string ColorScheme => _theme switch
+    {
+        ThemeMode.Light => "light",
+        ThemeMode.Dark => "dark",
+        _ => "light dark"
+    };
+}
