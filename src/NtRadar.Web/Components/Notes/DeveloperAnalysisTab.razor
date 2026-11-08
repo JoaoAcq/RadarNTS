@@ -1,0 +1,47 @@
+@using NtRadar.Application.Features.Analysis
+@* Aba "Análise para desenvolvedores": visão geral e mudanças técnicas agrupadas por tipo, com o nome do campo, grupo
+   ou regra em fonte monoespaçada. Tudo vem da IA e é mostrado só como texto: o Razor escapa o HTML e nada aqui usa
+   MarkupString, então uma resposta com <script> ou <img onerror> aparece literal na tela. *@
+
+@if (Analysis is null || (string.IsNullOrWhiteSpace(Analysis.Overview) && Analysis.Changes.Count == 0))
+{
+    <EmptyState Icon="file-text" Title="Sem mudanças técnicas"
+                Description="A análise desta versão não trouxe mudanças específicas para desenvolvedores." />
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(Analysis.Overview))
+    {
+        <Card Title="Visão geral" HeadingLevel="2">
+            <p class="dev-tab__overview">@Analysis.Overview</p>
+        </Card>
+    }
+
+    @foreach (DeveloperChangeKind kind in DeveloperChangeLabels.DisplayOrder)
+    {
+        IReadOnlyList<DeveloperChange> changes = [.. Analysis.Changes.Where(change => change.Kind == kind)];
+        @if (changes.Count > 0)
+        {
+            <section class="dev-tab__group" aria-label="@DeveloperChangeLabels.Title(kind)">
+                <h3>@DeveloperChangeLabels.Title(kind)</h3>
+                <ul class="dev-tab__list">
+                    @foreach (DeveloperChange change in changes)
+                    {
+                        <li class="dev-tab__change">
+                            @if (!string.IsNullOrWhiteSpace(change.Element))
+                            {
+                                <code class="dev-tab__element">@change.Element</code>
+                            }
+                            <span class="dev-tab__description">@change.Description</span>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    }
+}
+
+@code {
+    [Parameter]
+    public DeveloperAnalysis? Analysis { get; set; }
+}

@@ -1,0 +1,65 @@
+.docs-tab__facts {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1) var(--space-6);
+    margin: 0;
+}
+
+@media (min-width: 640px) {
+    .docs-tab__facts {
+        grid-template-columns: 10rem minmax(0, 1fr);
+    }
+}
+
+.docs-tab__facts dt {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.docs-tab__facts dd {
+    margin: 0 0 var(--space-3);
+    overflow-wrap: anywhere;
+}
+
+.docs-tab__hash {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+}
+
+
+.docs-tab__card {
+    margin-top: var(--space-6);
+}
+
+.docs-tab__refs,
+.docs-tab__versions {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.docs-tab__refs li,
+.docs-tab__versions li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+}
+
+.docs-tab__link,
+.docs-tab__version {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.docs-tab__title {
+    font-weight: 600;
+}
+
+.docs-tab__description {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}

@@ -1,0 +1,40 @@
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@* Seletor de versão: uma lista de links (?versao=), sem JavaScript. A mais recente não leva o parâmetro;
+   as anteriores aparecem como "substituída". Preserva a aba atual ao trocar de versão. *@
+
+<nav class="version-selector" aria-label="Versões da nota">
+    <span class="version-selector__label">Versão</span>
+    <ul class="version-selector__list">
+        @foreach (NoteVersionSummaryDto version in Versions)
+        {
+            bool selected = version.Id == SelectedId;
+            <li>
+                <a class="version-selector__link" href="@HrefFor(version)" aria-current="@(selected ? "true" : null)">
+                    @VersionLabel(version)
+                    <span class="version-selector__tag">@(version.IsLatest ? "mais recente" : "substituída")</span>
+                </a>
+            </li>
+        }
+    </ul>
+</nav>
+
+@code {
+    [Parameter, EditorRequired]
+    public Guid NoteId { get; set; }
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<NoteVersionSummaryDto> Versions { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public Guid SelectedId { get; set; }
+
+    // Aba atual (resumo, dev, docs), mantida nos links
+    [Parameter]
+    public string? Tab { get; set; }
+
+    private string HrefFor(NoteVersionSummaryDto version) =>
+        NoteDetailUrl.For(NoteId, Tab, version.IsLatest ? null : version.Id);
+
+    private static string VersionLabel(NoteVersionSummaryDto version) =>
+        string.IsNullOrWhiteSpace(version.Version) ? "Sem número" : $"v{version.Version}";
+}

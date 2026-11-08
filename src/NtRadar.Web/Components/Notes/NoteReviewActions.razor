@@ -1,0 +1,96 @@
+@using NtRadar.Domain.Enums
+@inject INoteReviewActions ReviewActions
+@inject NavigationManager Navigation
+@inject ILogger<NoteReviewActions> Logger
+
+@* Ilha interativa com uma única ação de revisão por versão (T-304):
+   - ConcludeReview: "Concluir revisão" com confirmação (a versão volta a decidir o Cronograma);
+   - RequeueAnalysis: "Recolocar na fila" para a versão cuja análise falhou.
+   A página só renderiza este componente para quem está logado. Depois do sucesso a página recarrega por inteiro
+   (o estado da versão mudou no banco); em erro mostra a mensagem em português e libera o botão de novo. *@
+
+<div class="review-actions">
+    @if (Action == ReviewAction.ConcludeReview)
+    {
+        @if (!_confirming)
+        {
+            <Button class="note-detail__conclude" Variant="ButtonVariant.Secondary" Icon="circle-check"
+                    OnClick="AskConfirmation">Concluir revisão</Button>
+        }
+        else
+        {
+            <div class="review-actions__confirm" role="group" aria-label="Confirmar a conclusão da revisão">
+                <p>Você conferiu as datas desta versão no PDF? Ao concluir, a versão passa a valer no Cronograma.</p>
+                <div class="review-actions__buttons">
+                    <Button class="note-detail__conclude-confirm" Icon="circle-check" Loading="_submitting"
+                            OnClick="() => RunAsync(() => ReviewActions.ConcludeMilestoneReviewAsync(VersionId))">Sim, concluir revisão</Button>
+                    <Button class="note-detail__conclude-cancel" Variant="ButtonVariant.Ghost" Disabled="_submitting"
+                            OnClick="Cancel">Cancelar</Button>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <Button class="note-detail__requeue" Variant="ButtonVariant.Secondary" Icon="loader-circle" Loading="_submitting"
+                OnClick="() => RunAsync(() => ReviewActions.RequeueFailedAnalysisAsync(VersionId))">Recolocar na fila</Button>
+    }
+
+    @if (_error is not null)
+    {
+        <p class="review-actions__error" role="alert">@_error</p>
+    }
+</div>
+
+@code {
+    private bool _confirming;
+    private bool _submitting;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid VersionId { get; set; }
+
+    [Parameter, EditorRequired]
+    public ReviewAction Action { get; set; }
+
+    private void AskConfirmation()
+    {
+        _error = null;
+        _confirming = true;
+    }
+
+    private void Cancel()
+    {
+        _confirming = false;
+        _error = null;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_submitting)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _error = null;
+        try
+        {
+            await action();
+
+            // Sucesso: o botão fica desabilitado até a página recarregar com o estado novo
+            Navigation.Refresh(forceReload: true);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _error = ReviewErrorMessage.For(exception);
+            if (_error is null)
+            {
+                Logger.LogError(exception, "Falha na ação de revisão da versão {VersionId}.", VersionId);
+                _error = ReviewErrorMessage.Unexpected;
+            }
+
+            _submitting = false;
+        }
+    }
+}

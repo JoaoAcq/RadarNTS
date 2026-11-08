@@ -1,0 +1,47 @@
+.date-tile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-4) var(--space-5);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    border-top: 4px solid var(--color-border-strong);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-sm);
+}
+
+.date-tile--homologation { border-top-color: var(--color-milestone-homologation); }
+.date-tile--production { border-top-color: var(--color-milestone-production); }
+.date-tile--mandatory { border-top-color: var(--color-milestone-mandatory); }
+
+.date-tile__label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.date-tile__date {
+    margin: 0;
+    font-size: var(--text-h2);
+    font-weight: 700;
+    line-height: var(--leading-tight);
+}
+
+.date-tile__hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.date-tile--empty .date-tile__date {
+    color: var(--color-text-muted);
+}
+
+.date-tile ::deep .date-tile__countdown {
+    align-self: flex-start;
+}

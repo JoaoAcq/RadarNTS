@@ -1,0 +1,96 @@
+@using NtRadar.Domain.Enums
+@using NtRadar.Application.Features.Analysis
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@* Aba "Documentação": dados do PDF (link, hash), a análise (modelo e data), os documentos citados pela NT e o histórico
+   de versões. Links externos só viram <a> quando são http(s); qualquer outro esquema (javascript:, data:, ftp:) aparece
+   como texto, sem link. Os links abrem em nova aba com rel="noopener noreferrer". *@
+
+<Card Title="Documento da nota" HeadingLevel="2">
+    <dl class="docs-tab__facts">
+        <dt>Versão</dt>
+        <dd>@VersionLabel(Detail.SelectedVersion.Version)</dd>
+
+        <dt>Publicada em</dt>
+        <dd><time datetime="@DateFormat.Iso(Detail.SelectedVersion.PublishedOn)">@DateFormat.Short(Detail.SelectedVersion.PublishedOn)</time></dd>
+
+        @if (ExternalLink.IsSafe(Detail.SelectedVersion.PdfUrl))
+        {
+            <dt>PDF</dt>
+            <dd><a class="docs-tab__pdf" href="@Detail.SelectedVersion.PdfUrl" target="_blank" rel="noopener noreferrer">Abrir o PDF original</a></dd>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Detail.SelectedVersion.PdfSha256))
+        {
+            <dt>Hash SHA-256</dt>
+            <dd><code class="docs-tab__hash">@Detail.SelectedVersion.PdfSha256</code></dd>
+        }
+
+        @if (Detail.Analysis is { } analysis)
+        {
+            <dt>Análise</dt>
+            <dd>Gerada por <span class="docs-tab__model">@analysis.AiModel</span> em @DateFormat.Long(analysis.GeneratedAt)</dd>
+        }
+    </dl>
+</Card>
+
+@if (Detail.Analysis?.Content is { } content)
+{
+    <Card Title="Documentos citados" HeadingLevel="2" class="docs-tab__card">
+        @if (content.Documentation.Count == 0)
+        {
+            <p class="muted">A nota não cita outros documentos.</p>
+        }
+        else
+        {
+            <ul class="docs-tab__refs">
+                @foreach (DocumentationReference reference in content.Documentation)
+                {
+                    <li>
+                        @if (ExternalLink.IsSafe(reference.Url))
+                        {
+                            <a class="docs-tab__link" href="@reference.Url" target="_blank" rel="noopener noreferrer">@reference.Title</a>
+                        }
+                        else
+                        {
+                            <span class="docs-tab__title">@reference.Title</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(reference.Description))
+                        {
+                            <span class="docs-tab__description">@reference.Description</span>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </Card>
+}
+
+<Card Title="Histórico de versões" HeadingLevel="2" class="docs-tab__card">
+    <ul class="docs-tab__versions">
+        @foreach (NoteVersionSummaryDto version in Detail.Versions)
+        {
+            <li>
+                <a class="docs-tab__version" href="@NoteDetailUrl.For(Detail.TechnicalNoteId, NoteDetailUrl.DocumentationTab, version.IsLatest ? null : version.Id)"
+                   aria-current="@(version.Id == Detail.SelectedVersion.Id ? "true" : null)">@VersionLabel(version.Version)</a>
+                <span class="muted">publicada em <time datetime="@DateFormat.Iso(version.PublishedOn)">@DateFormat.Short(version.PublishedOn)</time></span>
+                <Badge Label="@DisplayLabels.For(version.AnalysisStatus)" />
+                @if (version.IsLatest)
+                {
+                    <Badge Text="mais recente" Icon="check" Tone="Tone.Primary" />
+                }
+                else
+                {
+                    <Badge Text="substituída" Icon="ban" />
+                }
+            </li>
+        }
+    </ul>
+</Card>
+
+@code {
+    [Parameter, EditorRequired]
+    public TechnicalNoteDetailDto Detail { get; set; } = null!;
+
+    private static string VersionLabel(string? version) =>
+        string.IsNullOrWhiteSpace(version) ? "Sem número" : $"v{version}";
+}

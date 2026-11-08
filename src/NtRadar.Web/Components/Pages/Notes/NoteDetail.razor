@@ -1,0 +1,319 @@
+@using NtRadar.Domain.Enums
+@page "/notas/{Id:guid}"
+@using NtRadar.Application.Features.Analysis
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@using NtRadar.Application.Interfaces
+@using NtRadar.Web.Components.Notes
+@inject IServiceProvider Services
+@inject ILogger<NoteDetail> Logger
+
+@* Detalhe da Nota Técnica (T-404, FRONTEND-PLAN §4.3), com a tela de revisão de marcos da T-304.
+   Página em SSR (sem circuito para ler): a aba (?aba=resumo|dev|docs) e a versão (?versao=) vêm da URL.
+   Interatividade só em duas ilhas pequenas (InteractiveServer), e só para quem está logado:
+   - MilestonesSection: Corrigir / Promover e o diálogo;
+   - NoteReviewActions: Concluir revisão e Recolocar na fila.
+   Anônimo recebe os mesmos componentes renderizados estáticos, sem nenhum botão de edição.
+   Os serviços são resolvidos dentro do try (sem banco configurado a criação do DbContext lança e a página não pode dar 500).
+   Seguimento pessoal ("Meu acompanhamento") é da Fase 5 e fica de fora. *@
+
+@if (_failed)
+{
+    <PageTitle>Nota Técnica · RadarNTS</PageTitle>
+    <div class="note-detail__error" role="alert">
+        <span class="note-detail__error-icon"><Icon Name="triangle-alert" Size="24" /></span>
+        <div>
+            <p class="note-detail__error-title">Não foi possível carregar esta Nota Técnica agora.</p>
+            <p>Os dados não responderam. Tente novamente em instantes; se continuar, a próxima coleta pode normalizar.</p>
+            <Button Href="@NoteDetailUrl.For(Id)" Variant="ButtonVariant.Secondary" Icon="arrow-right">Tentar novamente</Button>
+        </div>
+    </div>
+}
+else if (_detail is null)
+{
+    <PageTitle>Nota Técnica não encontrada · RadarNTS</PageTitle>
+    <EmptyState Icon="file-text" Title="Nota Técnica não encontrada"
+                Description="O endereço pode estar errado ou a nota (ou a versão pedida) não existe mais.">
+        <Action>
+            <Button Href="/notas" Icon="arrow-left" Variant="ButtonVariant.Secondary">Ver todas as Notas Técnicas</Button>
+        </Action>
+    </EmptyState>
+}
+else
+{
+    SelectedNoteVersionDto selected = _detail.SelectedVersion;
+    NoteAnalysisDto? analysis = _detail.Analysis;
+    NoteAnalysisContent? content = analysis?.Content;
+    Guid? versionParameter = selected.IsLatest ? null : selected.Id;
+
+    <PageTitle>@Title · RadarNTS</PageTitle>
+
+    <div class="note-detail">
+        <a class="note-detail__back" href="/notas"><Icon Name="arrow-left" Size="16" /> Notas Técnicas</a>
+
+        <div class="note-detail__badges">
+            <Chip class="note-detail__category" Text="@DisplayLabels.Category(_detail.Category.Code)" />
+            <Badge class="note-detail__analysis" Label="@DisplayLabels.For(selected.AnalysisStatus)" />
+            @if (analysis is not null)
+            {
+                <Badge class="note-detail__impact" Label="@DisplayLabels.For(analysis.Impact)" />
+            }
+            @if (selected.RequiresMilestoneReview)
+            {
+                <Badge class="note-detail__review" Text="Datas em revisão" Icon="triangle-alert" Tone="Tone.Warning" />
+            }
+            @if (!selected.IsLatest)
+            {
+                <Badge class="note-detail__superseded" Text="Substituída" Icon="ban"
+                       title="Existe uma versão mais nova desta nota." />
+            }
+        </div>
+
+        <PageHeader Title="@Title" Subtitle="@_detail.Title">
+            <Actions>
+                @if (ExternalLink.IsSafe(selected.PdfUrl))
+                {
+                    <Button class="note-detail__pdf" Href="@selected.PdfUrl.AbsoluteUri" target="_blank" rel="noopener noreferrer"
+                            Icon="external-link" Size="ButtonSize.Lg" Block="true">Abrir PDF</Button>
+                }
+            </Actions>
+        </PageHeader>
+
+        @if (selected.RequiresMilestoneReview)
+        {
+            <div class="note-detail__review-alert" role="status">
+                <span class="note-detail__review-icon"><Icon Name="triangle-alert" Size="24" /></span>
+                <div>
+                    <p class="note-detail__review-title">Datas em revisão</p>
+                    <p>
+                        As datas desta versão ainda não foram confirmadas. Até a revisão terminar, os cartões abaixo
+                        e o Cronograma podem estar mostrando as datas da versão anterior.
+                    </p>
+                    @if (_canEdit)
+                    {
+                        <NoteReviewActions @rendermode="InteractiveMode" VersionId="selected.Id" Action="ReviewAction.ConcludeReview" />
+                    }
+                </div>
+            </div>
+        }
+
+        <VersionSelector NoteId="_detail.TechnicalNoteId" Versions="_detail.Versions" SelectedId="selected.Id" Tab="@_tab" />
+
+        <section class="note-detail__dates" aria-label="Datas importantes">
+            <DateTile Type="MilestoneType.Homologation" Milestone="_detail.KeyDates.Homologation" />
+            <DateTile Type="MilestoneType.Production" Milestone="_detail.KeyDates.Production" />
+            <DateTile Type="MilestoneType.Mandatory" Milestone="_detail.KeyDates.Mandatory" />
+        </section>
+
+        <nav class="note-detail__tabs" role="tablist" aria-label="Seções da Nota Técnica">
+            @foreach ((string tab, string label) in Tabs)
+            {
+                bool active = tab == _tab;
+                <a role="tab" class="note-detail__tab" href="@NoteDetailUrl.For(_detail.TechnicalNoteId, tab, versionParameter)"
+                   aria-selected="@(active ? "true" : "false")" aria-current="@(active ? "page" : null)">@label</a>
+            }
+        </nav>
+
+        <div class="note-detail__panel" role="tabpanel">
+            @if (content is null)
+            {
+                @AnalysisState(selected)
+            }
+
+            @switch (_tab)
+            {
+                case NoteDetailUrl.DeveloperTab:
+                    @if (content is not null)
+                    {
+                        <DeveloperAnalysisTab Analysis="content.DeveloperAnalysis" />
+                    }
+                    break;
+
+                case NoteDetailUrl.DocumentationTab:
+                    <DocumentationTab Detail="_detail" />
+                    break;
+
+                default:
+                    @if (content is not null)
+                    {
+                        @SummaryContent(content)
+                    }
+
+                    @if (content is not null || selected.Milestones.Count > 0)
+                    {
+                        <MilestonesSection @rendermode="InteractiveMode"
+                                           VersionId="selected.Id" AnalysisId="analysis?.AnalysisId"
+                                           Milestones="selected.Milestones"
+                                           Unverified="content?.UnverifiedMilestones ?? []"
+                                           CanEdit="_canEdit" />
+                    }
+                    break;
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly (string Tab, string Label)[] Tabs =
+    [
+        (NoteDetailUrl.SummaryTab, "Resumo executivo"),
+        (NoteDetailUrl.DeveloperTab, "Análise para desenvolvedores"),
+        (NoteDetailUrl.DocumentationTab, "Documentação")
+    ];
+
+    private TechnicalNoteDetailDto? _detail;
+    private bool _failed;
+    private bool _canEdit;
+    private string _tab = NoteDetailUrl.SummaryTab;
+
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "aba")]
+    public string? TabQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "versao")]
+    public string? VersionQuery { get; set; }
+
+    // Para a resposta HTTP sair com 404 (null no bUnit e em renderizações sem requisição)
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    // Ilhas interativas só para quem pode editar; anônimo recebe os componentes estáticos
+    private IComponentRenderMode? InteractiveMode => _canEdit ? RenderMode.InteractiveServer : null;
+
+    private string Title
+    {
+        get
+        {
+            SelectedNoteVersionDto selected = _detail!.SelectedVersion;
+            string version = string.IsNullOrWhiteSpace(selected.Version) ? "" : $" v{selected.Version}";
+            return $"Nota Técnica {_detail.Number}{version} – Publicada em {DateFormat.Short(selected.PublishedOn)}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _tab = NoteDetailUrl.NormalizeTab(TabQuery);
+        _detail = null;
+        _failed = false;
+        _canEdit = false;
+
+        // Versão que não é um Guid não existe: 404, sem consultar
+        Guid? versionId = null;
+        if (!string.IsNullOrWhiteSpace(VersionQuery))
+        {
+            if (!Guid.TryParse(VersionQuery, out Guid parsed))
+            {
+                MarkNotFound();
+                return;
+            }
+
+            versionId = parsed;
+        }
+
+        try
+        {
+            // Resolvido aqui dentro: sem banco configurado a criação do DbContext lança, e isso precisa cair no catch
+            ITechnicalNoteQueryService query = Services.GetRequiredService<ITechnicalNoteQueryService>();
+            Guid? userId = Services.GetRequiredService<ICurrentUser>().UserId;
+            _canEdit = userId is not null;
+            _detail = await query.GetTechnicalNoteDetailAsync(Id, versionId, userId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O usuário vê só o aviso amigável; o motivo real fica no log
+            Logger.LogError(exception, "Falha ao carregar o detalhe da Nota Técnica {NoteId}.", Id);
+            _failed = true;
+            return;
+        }
+
+        if (_detail is null)
+        {
+            MarkNotFound();
+        }
+    }
+
+    private void MarkNotFound()
+    {
+        _detail = null;
+        if (HttpContext is { Response.HasStarted: false } context)
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+        }
+    }
+
+    // Estado da análise quando não há conteúdo para mostrar
+    private RenderFragment AnalysisState(SelectedNoteVersionDto selected) => @<div class="note-detail__state" role="status">
+        @switch (selected.AnalysisStatus)
+        {
+            case AnalysisStatus.Pending:
+            case AnalysisStatus.InProgress:
+                <Icon Name="clock" Size="24" />
+                <div>
+                    <p class="note-detail__state-title">Análise em andamento</p>
+                    <p>
+                        Esta nota será analisada em breve. Assim que a análise terminar, o resumo, os prazos e a
+                        análise para desenvolvedores aparecem aqui. O PDF original já está disponível.
+                    </p>
+                </div>
+                break;
+
+            case AnalysisStatus.Failed:
+                <Icon Name="circle-alert" Size="24" />
+                <div>
+                    <p class="note-detail__state-title">A análise não foi concluída</p>
+                    <p>
+                        A análise desta versão falhou. A próxima coleta tenta de novo@(_canEdit ? ", ou você pode recolocá-la na fila agora." : ".")
+                        O PDF original está disponível.
+                    </p>
+                    @if (_canEdit)
+                    {
+                        <NoteReviewActions @rendermode="InteractiveMode" VersionId="selected.Id" Action="ReviewAction.RequeueAnalysis" />
+                    }
+                </div>
+                break;
+
+            default:
+                <Icon Name="info" Size="24" />
+                <div>
+                    <p class="note-detail__state-title">Análise indisponível</p>
+                    <p>O conteúdo da análise desta versão não está disponível no momento. Confira o PDF original.</p>
+                </div>
+                break;
+        }
+    </div>;
+
+    // Aba "Resumo executivo" (os prazos e marcos vêm logo abaixo, da MilestonesSection)
+    private RenderFragment SummaryContent(NoteAnalysisContent content) => @<div class="note-detail__summary">
+        @if (!string.IsNullOrWhiteSpace(content.Headline))
+        {
+            <p class="note-detail__headline">@content.Headline</p>
+        }
+        <div class="note-detail__summary-grid">
+            <Card class="note-detail__wide" Title="Em poucas palavras" HeadingLevel="2">
+                <p class="note-detail__text">@content.Summary</p>
+            </Card>
+            <Card Title="Objetivo" HeadingLevel="2">
+                <p class="note-detail__text">@content.Objective</p>
+            </Card>
+            <Card Title="Impacto estimado" HeadingLevel="2">
+                <p><Badge Label="@DisplayLabels.For(content.Impact)" /></p>
+                @if (!string.IsNullOrWhiteSpace(content.ImpactRationale))
+                {
+                    <p class="note-detail__text">@content.ImpactRationale</p>
+                }
+            </Card>
+            @if (content.KeyPoints.Count > 0)
+            {
+                <Card class="note-detail__wide" Title="Pontos principais" HeadingLevel="2">
+                    <ul class="note-detail__key-points">
+                        @foreach (string point in content.KeyPoints)
+                        {
+                            <li><Icon Name="circle-check" Size="18" /><span>@point</span></li>
+                        }
+                    </ul>
+                </Card>
+            }
+        </div>
+    </div>;
+}

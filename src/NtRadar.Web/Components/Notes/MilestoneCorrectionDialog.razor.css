@@ -1,0 +1,101 @@
+.correction-dialog__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-4);
+    background: rgb(11 18 32 / 0.6);
+}
+
+.correction-dialog {
+    width: min(100%, 32rem);
+    max-height: 100%;
+    overflow-y: auto;
+    padding: var(--space-6);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-md);
+}
+
+.correction-dialog__title {
+    margin: 0 0 var(--space-4);
+}
+
+.correction-dialog__excerpt-label {
+    margin: 0 0 var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+.correction-dialog__excerpt {
+    margin: 0 0 var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border-left: 4px solid var(--color-accent);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-muted);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+
+.correction-dialog__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.correction-dialog__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.correction-dialog__field label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.correction-dialog__field input,
+.correction-dialog__field select,
+.correction-dialog__field textarea {
+    min-height: var(--touch-target);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+}
+
+.correction-dialog__field textarea {
+    resize: vertical;
+}
+
+.correction-dialog__field [aria-invalid="true"] {
+    border-color: var(--color-danger);
+}
+
+.correction-dialog__field-error,
+.correction-dialog__error {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-danger);
+}
+
+.correction-dialog__error {
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft);
+}
+
+.correction-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-3);
+}

@@ -1,0 +1,220 @@
+@using NtRadar.Domain.Enums
+@using NtRadar.Application.Features.Analysis
+@using NtRadar.Application.Features.TechnicalNotes
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@inject INoteReviewActions ReviewActions
+@inject NavigationManager Navigation
+@inject ILogger<MilestonesSection> Logger
+
+@* "Prazos e marcos" da versão selecionada (T-404) e, para quem está logado, a revisão da T-304:
+   - marcos vigentes, com "Corrigir" (abre o MilestoneCorrectionDialog);
+   - marcos substituídos, esmaecidos e rotulados (nunca como prazo vigente);
+   - marcos não verificados (a IA citou, mas o trecho não foi achado no PDF) com "Promover".
+   Sem login (CanEdit = false) este componente é só leitura e a página o renderiza estático (SSR);
+   com login a página o renderiza como ilha InteractiveServer. Depois de qualquer ação com sucesso a página recarrega
+   por inteiro (Refresh com forceReload) para ler os dados atualizados do banco. *@
+
+<section class="milestones" aria-labelledby="milestones-title">
+    <h2 id="milestones-title" class="milestones__title">Prazos e marcos</h2>
+
+    @if (Effective.Count == 0 && Superseded.Count == 0)
+    {
+        <p class="muted">Esta versão não tem prazos registrados.</p>
+    }
+
+    @if (Effective.Count > 0)
+    {
+        <ul class="milestones__list">
+            @foreach (MilestoneDetailDto milestone in Effective)
+            {
+                <MilestoneItem @key="milestone.Id" Milestone="milestone">
+                    <Actions>
+                        @if (CanEdit)
+                        {
+                            <Button class="milestone-item__correct" Variant="ButtonVariant.Secondary" Icon="pencil"
+                                    Disabled="_submitting" OnClick="() => OpenCorrection(milestone)">Corrigir</Button>
+                        }
+                    </Actions>
+                </MilestoneItem>
+            }
+        </ul>
+    }
+
+    @if (Superseded.Count > 0)
+    {
+        <h3 class="milestones__subtitle">Datas substituídas</h3>
+        <p class="muted">Estas datas foram trocadas por uma versão mais nova da nota e não valem mais no Cronograma.</p>
+        <ul class="milestones__list">
+            @foreach (MilestoneDetailDto milestone in Superseded)
+            {
+                <MilestoneItem @key="milestone.Id" Milestone="milestone" />
+            }
+        </ul>
+    }
+</section>
+
+@if (CanEdit && Unverified.Count > 0)
+{
+    <section class="unverified" aria-labelledby="unverified-title">
+        <h2 id="unverified-title" class="milestones__title">Marcos não verificados</h2>
+        <p class="muted">
+            A IA citou estas datas, mas o trecho não foi encontrado no PDF, então elas não entram no Cronograma.
+            Confira no PDF e promova só o que estiver correto.
+        </p>
+        <ul class="milestones__list">
+            @for (int index = 0; index < Unverified.Count; index++)
+            {
+                int position = index;
+                UnverifiedMilestone item = Unverified[position];
+                DisplayLabel type = DisplayLabels.For(item.Type);
+                <li class="unverified__item">
+                    <div class="unverified__when">
+                        <p class="unverified__date tabular-nums"><time datetime="@DateFormat.Iso(item.Date)">@DateFormat.Short(item.Date)</time></p>
+                        <Badge Label="@type" />
+                    </div>
+                    <div class="unverified__body">
+                        <p class="unverified__description">@item.Description</p>
+                        <p class="unverified__excerpt"><strong>Trecho citado:</strong> @item.SourceExcerpt</p>
+                        <p class="unverified__reason">@item.Reason</p>
+                    </div>
+                    <div class="unverified__actions">
+                        @if (item.PromotedMilestoneId is not null)
+                        {
+                            <Badge class="unverified__promoted" Text="promovido" Icon="circle-check" Tone="Tone.Success" />
+                        }
+                        else
+                        {
+                            <Button class="unverified__promote" Variant="ButtonVariant.Secondary" Icon="circle-check"
+                                    Disabled="_submitting" OnClick="() => OpenPromotion(position)">Promover</Button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@if (_dialog is { } dialog)
+{
+    <MilestoneCorrectionDialog @key="dialog"
+                               Title="@dialog.Title" SubmitLabel="@dialog.SubmitLabel"
+                               InitialDate="dialog.Date" InitialType="dialog.Type" InitialDescription="@dialog.Description"
+                               SourceExcerpt="@dialog.SourceExcerpt"
+                               Submitting="_submitting" ErrorMessage="@_error"
+                               OnSubmit="SubmitAsync" OnCancel="CloseDialog" />
+}
+
+@code {
+    private DialogState? _dialog;
+    private bool _submitting;
+    private string? _error;
+
+    // Versão exibida e análise vigente dela (a promoção só vale para a análise que a tela mostrou)
+    [Parameter, EditorRequired]
+    public Guid VersionId { get; set; }
+
+    [Parameter]
+    public Guid? AnalysisId { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<MilestoneDetailDto> Milestones { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<UnverifiedMilestone> Unverified { get; set; } = [];
+
+    // Só usuário autenticado vê "Corrigir", "Promover" e a lista de não verificados
+    [Parameter]
+    public bool CanEdit { get; set; }
+
+    private IReadOnlyList<MilestoneDetailDto> Effective => [.. Milestones.Where(m => m.IsEffective).OrderBy(m => m.Date)];
+
+    private IReadOnlyList<MilestoneDetailDto> Superseded => [.. Milestones.Where(m => !m.IsEffective).OrderBy(m => m.Date)];
+
+    private void OpenCorrection(MilestoneDetailDto milestone)
+    {
+        _error = null;
+        _dialog = new DialogState(
+            DialogMode.Correct, "Corrigir marco", "Salvar correção", -1, milestone.Id,
+            milestone.Date, milestone.Type, milestone.Description, milestone.SourceExcerpt);
+    }
+
+    private void OpenPromotion(int index)
+    {
+        UnverifiedMilestone item = Unverified[index];
+        _error = null;
+        _dialog = new DialogState(
+            DialogMode.Promote, "Promover marco", "Promover a marco", index, null,
+            item.Date, item.Type, item.Description, item.SourceExcerpt);
+    }
+
+    private void CloseDialog()
+    {
+        if (!_submitting)
+        {
+            _dialog = null;
+            _error = null;
+        }
+    }
+
+    private async Task SubmitAsync(MilestoneCorrectionInput input)
+    {
+        // Segundo envio enquanto o primeiro não terminou (duplo clique) não chama o serviço de novo
+        if (_submitting || _dialog is not { } dialog)
+        {
+            return;
+        }
+
+        _submitting = true;
+        _error = null;
+        try
+        {
+            if (dialog.Mode == DialogMode.Promote)
+            {
+                if (AnalysisId is not { } analysisId)
+                {
+                    throw new InvalidOperationException("Promoção sem análise vigente.");
+                }
+
+                await ReviewActions.PromoteUnverifiedMilestoneAsync(new PromoteUnverifiedMilestoneCommand(
+                    VersionId, analysisId, dialog.Index, input.Date, input.Type, input.Description));
+            }
+            else
+            {
+                await ReviewActions.CorrectMilestoneAsync(new CorrectMilestoneCommand(
+                    dialog.MilestoneId!.Value, input.Date, input.Type, input.Description));
+            }
+
+            // Sucesso: os botões continuam desabilitados até a página recarregar com os dados novos
+            _dialog = null;
+            Navigation.Refresh(forceReload: true);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _error = ReviewErrorMessage.For(exception);
+            if (_error is null)
+            {
+                Logger.LogError(exception, "Falha ao revisar marco da versão {VersionId}.", VersionId);
+                _error = ReviewErrorMessage.Unexpected;
+            }
+
+            _submitting = false;
+        }
+    }
+
+    private enum DialogMode
+    {
+        Promote,
+        Correct
+    }
+
+    private sealed record DialogState(
+        DialogMode Mode,
+        string Title,
+        string SubmitLabel,
+        int Index,
+        Guid? MilestoneId,
+        DateOnly Date,
+        MilestoneType Type,
+        string Description,
+        string? SourceExcerpt);
+}

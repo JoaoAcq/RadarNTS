@@ -1,0 +1,146 @@
+@using NtRadar.Domain.Enums
+@* Diálogo de confirmação/correção de um marco (T-304): serve para "Promover" um marco não verificado e para "Corrigir"
+   um marco vigente. Data, tipo e descrição já vêm preenchidos; a validação é local (nada é enviado se faltar algo) e
+   quem usa o diálogo recebe só valores válidos em OnSubmit. Enquanto Submitting, os botões ficam desabilitados.
+   Erros do servidor (conflito, regra de domínio) entram em ErrorMessage e o diálogo continua aberto. *@
+
+<div class="correction-dialog__backdrop">
+    <div class="correction-dialog" role="dialog" aria-modal="true" aria-labelledby="correction-title" tabindex="-1"
+         @onkeydown="HandleKeyDownAsync">
+        <h2 id="correction-title" class="correction-dialog__title">@Title</h2>
+
+        @if (!string.IsNullOrWhiteSpace(SourceExcerpt))
+        {
+            <p class="correction-dialog__excerpt-label">Trecho citado</p>
+            <blockquote class="correction-dialog__excerpt">@SourceExcerpt</blockquote>
+        }
+
+        <form class="correction-dialog__form" @onsubmit="SubmitAsync" novalidate>
+            <div class="correction-dialog__field">
+                <label for="correction-date">Data</label>
+                <input id="correction-date" type="date" min="2000-01-01" max="2100-12-31" autofocus
+                       aria-invalid="@(_dateError is null ? null : "true")"
+                       aria-describedby="@(_dateError is null ? null : "correction-date-error")"
+                       @bind="_date" />
+                @if (_dateError is not null)
+                {
+                    <p id="correction-date-error" class="correction-dialog__field-error">@_dateError</p>
+                }
+            </div>
+
+            <div class="correction-dialog__field">
+                <label for="correction-type">Tipo</label>
+                <select id="correction-type" @bind="_type">
+                    @foreach (MilestoneType type in Enum.GetValues<MilestoneType>())
+                    {
+                        <option value="@type">@DisplayLabels.For(type).Text</option>
+                    }
+                </select>
+            </div>
+
+            <div class="correction-dialog__field">
+                <label for="correction-description">Descrição</label>
+                <textarea id="correction-description" rows="4" maxlength="@MaxDescriptionLength"
+                          aria-invalid="@(_descriptionError is null ? null : "true")"
+                          aria-describedby="@(_descriptionError is null ? null : "correction-description-error")"
+                          @bind="_description"></textarea>
+                @if (_descriptionError is not null)
+                {
+                    <p id="correction-description-error" class="correction-dialog__field-error">@_descriptionError</p>
+                }
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <p class="correction-dialog__error" role="alert">@ErrorMessage</p>
+            }
+
+            <div class="correction-dialog__actions">
+                <Button class="correction-dialog__cancel" Variant="ButtonVariant.Ghost" Disabled="Submitting"
+                        OnClick="CancelAsync">Cancelar</Button>
+                <Button class="correction-dialog__submit" Type="submit" Loading="Submitting">@SubmitLabel</Button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@code {
+    private const int MaxDescriptionLength = 500;
+    private const int MinYear = 2000;
+    private const int MaxYear = 2100;
+
+    private DateOnly? _date;
+    private MilestoneType _type;
+    private string _description = "";
+    private string? _dateError;
+    private string? _descriptionError;
+
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter]
+    public string SubmitLabel { get; set; } = "Salvar";
+
+    // Valores iniciais: lidos uma vez ao abrir (o que a pessoa digitar não é sobrescrito por re-renderizações)
+    [Parameter]
+    public DateOnly InitialDate { get; set; }
+
+    [Parameter]
+    public MilestoneType InitialType { get; set; } = MilestoneType.Production;
+
+    [Parameter]
+    public string InitialDescription { get; set; } = "";
+
+    // Trecho do PDF (ou o que a IA citou) para a pessoa conferir antes de confirmar
+    [Parameter]
+    public string? SourceExcerpt { get; set; }
+
+    [Parameter]
+    public bool Submitting { get; set; }
+
+    [Parameter]
+    public string? ErrorMessage { get; set; }
+
+    [Parameter]
+    public EventCallback<MilestoneCorrectionInput> OnSubmit { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _date = InitialDate == default ? null : InitialDate;
+        _type = InitialType;
+        _description = InitialDescription;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (Submitting || !Validate())
+        {
+            return;
+        }
+
+        await OnSubmit.InvokeAsync(new MilestoneCorrectionInput(_date!.Value, _type, _description.Trim()));
+    }
+
+    private bool Validate()
+    {
+        _dateError = _date is not { } date || date.Year < MinYear || date.Year > MaxYear
+            ? "Informe uma data válida."
+            : null;
+
+        _descriptionError = string.IsNullOrWhiteSpace(_description)
+            ? "Informe a descrição do marco."
+            : _description.Trim().Length > MaxDescriptionLength
+                ? $"A descrição deve ter até {MaxDescriptionLength} caracteres."
+                : null;
+
+        return _dateError is null && _descriptionError is null;
+    }
+
+    private Task CancelAsync() => Submitting ? Task.CompletedTask : OnCancel.InvokeAsync();
+
+    private Task HandleKeyDownAsync(KeyboardEventArgs args) =>
+        args.Key == "Escape" ? CancelAsync() : Task.CompletedTask;
+}

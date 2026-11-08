@@ -48,6 +48,9 @@ builder.Services.Replace(ServiceDescriptor.Scoped<IdentityErrorDescriber, Portug
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 
+// Detalhe da NT (T-404/T-304): ações de revisão das ilhas interativas, por circuito
+builder.Services.AddScoped<INoteReviewActions, ApplicationNoteReviewActions>();
+
 builder.Services.AddHealthChecks();
 
 // Apresentação (T-400): contagem regressiva dos marcos pelo relógio injetável

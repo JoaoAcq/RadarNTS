@@ -1,0 +1,72 @@
+@using NtRadar.Domain.Enums
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@* Marco da NT: data, tipo, descrição, contagem regressiva e o trecho do PDF de onde veio (requisito de confiabilidade).
+   Marco substituído (IsEffective = false) aparece esmaecido com o selo "substituído" e sem contagem: nunca parece prazo vigente.
+   O trecho e a descrição vêm da IA e são exibidos só como texto (o Razor escapa o HTML). *@
+
+@{
+    DisplayLabel type = DisplayLabels.For(Milestone.Type);
+}
+
+<li @attributes="Attributes" class="@CssClass">
+    <div class="milestone-item__when">
+        <p class="milestone-item__date tabular-nums"><time datetime="@DateFormat.Iso(Milestone.Date)">@DateFormat.Short(Milestone.Date)</time></p>
+        @if (Milestone.IsEffective)
+        {
+            CountdownInfo countdown = Countdown.FromDays(Milestone.DaysUntil);
+            <Badge class="milestone-item__countdown" Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+        }
+    </div>
+
+    <div class="milestone-item__body">
+        <div class="milestone-item__badges">
+            <Badge class="milestone-item__type" Label="@type" />
+            @if (!Milestone.IsEffective)
+            {
+                <Badge class="milestone-item__superseded" Text="substituído" Icon="ban"
+                       title="Esta data foi trocada por uma versão mais nova da nota e não vale mais." />
+            }
+            @if (Milestone.IsManuallyCorrected)
+            {
+                <Badge class="milestone-item__corrected" Text="Corrigido à mão" Icon="pencil" Tone="Tone.Info" />
+            }
+        </div>
+
+        <p class="milestone-item__description">@Milestone.Description</p>
+
+        @if (!string.IsNullOrWhiteSpace(Milestone.SourceExcerpt))
+        {
+            <details class="milestone-item__source">
+                <summary>Ver trecho do PDF</summary>
+                <blockquote>@Milestone.SourceExcerpt</blockquote>
+                @if (Milestone.SourcePage is { } sourcePage)
+                {
+                    <p class="milestone-item__page">Página @sourcePage do PDF</p>
+                }
+            </details>
+        }
+    </div>
+
+    @if (Actions is not null)
+    {
+        <div class="milestone-item__actions">@Actions</div>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public MilestoneDetailDto Milestone { get; set; } = null!;
+
+    // Botões extras (ex.: "Corrigir" da ilha interativa)
+    [Parameter]
+    public RenderFragment? Actions { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(
+        Css.Join("milestone-item", Milestone.IsEffective ? null : "milestone-item--superseded"),
+        AdditionalAttributes);
+}

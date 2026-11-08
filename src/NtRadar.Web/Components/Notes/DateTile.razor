@@ -1,0 +1,40 @@
+@using NtRadar.Domain.Enums
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@* Cartão de data-chave (homologação, produção, obrigatoriedade) com contagem regressiva.
+   Sem marco vigente daquele tipo mostra "—": a ausência de data nunca é preenchida com palpite. *@
+
+@{
+    DisplayLabel label = DisplayLabels.For(Type);
+}
+
+<div @attributes="Attributes" class="@CssClass">
+    <p class="date-tile__label"><Icon Name="@label.Icon" Size="16" /> @label.Text</p>
+    @if (Milestone is { } milestone)
+    {
+        CountdownInfo countdown = Countdown.FromDays(milestone.DaysUntil);
+        <p class="date-tile__date tabular-nums"><time datetime="@DateFormat.Iso(milestone.Date)">@DateFormat.Short(milestone.Date)</time></p>
+        <Badge class="date-tile__countdown" Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+    }
+    else
+    {
+        <p class="date-tile__date" aria-label="Sem data">—</p>
+        <p class="date-tile__hint">Sem data definida</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public MilestoneType Type { get; set; }
+
+    [Parameter]
+    public MilestoneDetailDto? Milestone { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass(
+        Css.Join("date-tile", $"date-tile--{Type.ToString().ToLowerInvariant()}", Milestone is null ? "date-tile--empty" : null),
+        AdditionalAttributes);
+}
