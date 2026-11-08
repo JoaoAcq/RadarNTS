@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1"
+  ASPNETCORE_ENVIRONMENT: Development
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          # usa global.json se existir; senao 10.0.x
+          global-json-file: ${{ hashFiles('global.json') != '' && 'global.json' || '' }}
+          dotnet-version: ${{ hashFiles('global.json') == '' && '10.0.x' || '' }}
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            Directory.Build.props
+            Directory.Packages.props
+
+      - name: Restore
+        run: dotnet restore NtRadar.slnx
+
+      - name: Build
+        run: dotnet build NtRadar.slnx --no-restore -c Release -warnaserror
+
+      # Testes usam fakes: sem banco, rede ou segredos.
+      - name: Test (com cobertura de Domain e Application)
+        run: >
+          dotnet test NtRadar.slnx --no-build -c Release
+          --settings coverage.runsettings
+          --collect:"XPlat Code Coverage"
+          --logger trx
+          --results-directory ./TestResults
+
+      - name: Check coverage (Domain e Application >= 80%)
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+          import xml.etree.ElementTree as ET
+
+          MIN = 80.0
+          TARGETS = ("NtRadar.Domain", "NtRadar.Application")
+          covered = {t: set() for t in TARGETS}   # (file, line) com hits > 0
+          total = {t: set() for t in TARGETS}     # (file, line)
+
+          files = glob.glob("TestResults/**/coverage.cobertura.xml", recursive=True)
+          if not files:
+              sys.exit("Nenhum coverage.cobertura.xml encontrado em TestResults/")
+          for f in files:
+              for pkg in ET.parse(f).getroot().iter("package"):
+                  name = pkg.get("name")
+                  if name not in TARGETS:
+                      continue
+                  for cls in pkg.iter("class"):
+                      fn = cls.get("filename")
+                      for ln in cls.findall("./lines/line"):
+                          key = (fn, int(ln.get("number")))
+                          total[name].add(key)
+                          if int(ln.get("hits")) > 0:
+                              covered[name].add(key)
+
+          failed = False
+          for t in TARGETS:
+              if not total[t]:
+                  print(f"{t}: sem dados de cobertura")
+                  failed = True
+                  continue
+              pct = 100.0 * len(covered[t]) / len(total[t])
+              ok = pct >= MIN
+              print(f"{t}: {pct:.1f}% ({len(covered[t])}/{len(total[t])} linhas) - minimo {MIN:.0f}% - {'OK' if ok else 'FALHOU'}")
+              failed |= not ok
+          sys.exit(1 if failed else 0)
+          PY
+
+      - name: Upload test results (trx)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
+
+      - name: Upload coverage (cobertura)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: TestResults/**/coverage.cobertura.xml
+          if-no-files-found: warn
