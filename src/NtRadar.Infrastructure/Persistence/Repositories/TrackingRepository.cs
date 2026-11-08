@@ -19,4 +19,23 @@ public sealed class TrackingRepository(NtRadarDbContext context) : ITrackingRepo
     {
         context.Trackings.Add(tracking);
     }
+
+    public void AddAnnotation(Annotation annotation)
+    {
+        context.Annotations.Add(annotation);
+    }
+
+    // O filtro por UserId passa pelo acompanhamento dono da anotação: a de outro usuário não é encontrada
+    public Task<Annotation?> GetAnnotationAsync(Guid userId, Guid annotationId, CancellationToken cancellationToken = default)
+    {
+        return context.Annotations
+            .Where(annotation => annotation.Id == annotationId
+                && context.Trackings.Any(tracking => tracking.Id == annotation.TrackingId && tracking.UserId == userId))
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public void RemoveAnnotation(Annotation annotation)
+    {
+        context.Annotations.Remove(annotation);
+    }
 }

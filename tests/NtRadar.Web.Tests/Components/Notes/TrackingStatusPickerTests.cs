@@ -22,6 +22,7 @@ public class TrackingStatusPickerTests : BunitContext
     private IRenderedComponent<TrackingStatusPicker> RenderPicker(TrackingStatus status = TrackingStatus.NotStarted, bool signed = true)
     {
         Services.AddSingleton<ITrackingActions>(_actions);
+        Services.AddSingleton<TimeProvider>(TimeProvider.System);
         Services.AddSingleton<AuthenticationStateProvider>(new FakeAuthenticationStateProvider(signed ? UserId : null));
         return Render<TrackingStatusPicker>(parameters => parameters
             .Add(p => p.TechnicalNoteId, NoteId)
@@ -161,5 +162,27 @@ public class TrackingStatusPickerTests : BunitContext
         Assert.Empty(cut.FindAll("input"));
         Assert.DoesNotContain("Meu acompanhamento", cut.Markup);
         Assert.Empty(_actions.Commands);
+    }
+
+    [Fact]
+    public void Renders_AnnotationsPanelInTheSameCardWithTheCircuitUserId()
+    {
+        IRenderedComponent<TrackingStatusPicker> cut = RenderPicker();
+
+        Assert.NotNull(cut.Find(".tracking .annotations"));
+
+        cut.Find("textarea").Input("minha nota");
+        cut.Find("button.annotations__save").Click();
+
+        cut.WaitForAssertion(() => Assert.Single(_actions.AddedAnnotations));
+        Assert.Equal(UserId, _actions.AddedAnnotations[0].UserId);
+    }
+
+    [Fact]
+    public void Anonymous_HasNoAnnotationComposer()
+    {
+        IRenderedComponent<TrackingStatusPicker> cut = RenderPicker(signed: false);
+
+        Assert.Empty(cut.FindAll("textarea"));
     }
 }

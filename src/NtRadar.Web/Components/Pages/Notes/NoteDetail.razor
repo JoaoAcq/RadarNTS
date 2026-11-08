@@ -15,7 +15,7 @@
    - TrackingStatusPicker (T-501): "Meu acompanhamento" (só existe para quem está logado).
    Anônimo recebe os componentes de marcos estáticos, sem nenhum botão de edição, e nenhum cartão de acompanhamento.
    Os serviços são resolvidos dentro do try (sem banco configurado a criação do DbContext lança e a página não pode dar 500).
-   As anotações privadas são da T-502. *@
+   As anotações privadas (T-502) ficam dentro do mesmo cartão (AnnotationsPanel, filho do TrackingStatusPicker). *@
 
 @if (_failed)
 {
@@ -155,7 +155,8 @@ else
         {
             <SectionErrorBoundary>
                 <TrackingStatusPicker @rendermode="InteractiveMode" TechnicalNoteId="_detail.TechnicalNoteId"
-                                      Status="_detail.Tracking?.Status ?? TrackingStatus.NotStarted" />
+                                      Status="_detail.Tracking?.Status ?? TrackingStatus.NotStarted"
+                                      Annotations="_detail.Tracking?.Annotations ?? []" />
             </SectionErrorBoundary>
         }
     </div>

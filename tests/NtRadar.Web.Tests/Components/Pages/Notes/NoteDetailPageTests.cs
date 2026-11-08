@@ -33,6 +33,7 @@ public class NoteDetailPageTests : BunitContext
         Services.AddSingleton<ICurrentUser>(signed ? FakeCurrentUser.Signed() : FakeCurrentUser.Anonymous());
         Services.AddSingleton<INoteReviewActions>(_actions);
         Services.AddSingleton<ITrackingActions>(_trackingActions);
+        Services.AddSingleton<TimeProvider>(TimeProvider.System);
         Services.AddSingleton<AuthenticationStateProvider>(new FakeAuthenticationStateProvider(signed ? FakeCurrentUser.Signed().UserId : null));
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/notas/{NoteDetailTestData.NoteId}{query}");
         return Render<NoteDetail>(parameters => parameters.Add(p => p.Id, NoteDetailTestData.NoteId));
@@ -66,6 +67,31 @@ public class NoteDetailPageTests : BunitContext
 
         Assert.Empty(cut.FindAll(".tracking"));
         Assert.DoesNotContain("Meu acompanhamento", cut.Markup);
+    }
+
+    [Fact]
+    public void Annotations_Signed_ShowsComposerAndTheUsersAnnotationsNewestFirst()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        PersonalTrackingDto tracking = new(TrackingStatus.NotStarted, true,
+        [
+            new AnnotationDto(Guid.NewGuid(), "mais nova", now.AddMinutes(-2)),
+            new AnnotationDto(Guid.NewGuid(), "mais antiga", now.AddHours(-3)),
+        ]);
+
+        IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail(tracking: tracking), signed: true);
+
+        Assert.NotNull(cut.Find(".tracking textarea"));
+        Assert.Equal(["mais nova", "mais antiga"], cut.FindAll(".annotation__text").Select(e => e.TextContent.Trim()));
+    }
+
+    [Fact]
+    public void Annotations_Anonymous_HasNoComposer()
+    {
+        IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail());
+
+        Assert.Empty(cut.FindAll("textarea"));
+        Assert.Empty(cut.FindAll(".annotation"));
     }
 
     // ---------- Cabeçalho ----------

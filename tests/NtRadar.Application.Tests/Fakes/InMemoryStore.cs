@@ -23,6 +23,7 @@ internal sealed class InMemoryStore :
 {
     private readonly List<object> _pending = [];
     private readonly List<Milestone> _pendingRemovals = [];
+    private readonly List<Annotation> _pendingAnnotationRemovals = [];
     private readonly Dictionary<object, Dictionary<PropertyInfo, object?>> _loaded = new(ReferenceEqualityComparer.Instance);
     private int _saveAttempts;
 
@@ -42,6 +43,8 @@ internal sealed class InMemoryStore :
     public List<Analysis> Analyses { get; } = [];
 
     public List<Tracking> Trackings { get; } = [];
+
+    public List<Annotation> Annotations { get; } = [];
 
     // Ação executada no início da N-ésima tentativa de gravação (1 = primeira): simula outra sessão gravando no meio
     public Dictionary<int, Action> ConcurrentWritesAt { get; } = [];
@@ -73,6 +76,7 @@ internal sealed class InMemoryStore :
         {
             _pending.Clear();
             _pendingRemovals.Clear();
+            _pendingAnnotationRemovals.Clear();
             foreach ((object entity, Dictionary<PropertyInfo, object?> saved) in _loaded)
             {
                 foreach ((PropertyInfo property, object? value) in saved)
@@ -100,6 +104,7 @@ internal sealed class InMemoryStore :
                 case Milestone milestone: Milestones.Add(milestone); break;
                 case Analysis analysis: Analyses.Add(analysis); break;
                 case Tracking tracking: Trackings.Add(tracking); break;
+                case Annotation annotation: Annotations.Add(annotation); break;
             }
         }
 
@@ -108,8 +113,14 @@ internal sealed class InMemoryStore :
             Milestones.Remove(removed);
         }
 
+        foreach (Annotation removed in _pendingAnnotationRemovals)
+        {
+            Annotations.Remove(removed);
+        }
+
         _pending.Clear();
         _pendingRemovals.Clear();
+        _pendingAnnotationRemovals.Clear();
         SaveCount++;
         return Task.CompletedTask;
     }
@@ -285,4 +296,14 @@ internal sealed class InMemoryStore :
     }
 
     void ITrackingRepository.Add(Tracking tracking) => _pending.Add(tracking);
+
+    void ITrackingRepository.AddAnnotation(Annotation annotation) => _pending.Add(annotation);
+
+    Task<Annotation?> ITrackingRepository.GetAnnotationAsync(Guid userId, Guid annotationId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Load(Annotations.SingleOrDefault(annotation => annotation.Id == annotationId
+            && Trackings.Any(tracking => tracking.Id == annotation.TrackingId && tracking.UserId == userId))));
+    }
+
+    void ITrackingRepository.RemoveAnnotation(Annotation annotation) => _pendingAnnotationRemovals.Add(annotation);
 }

@@ -10,6 +10,9 @@ public sealed class FakeTechnicalNoteQueryService(Func<Guid, Guid?, Task<Technic
     {
     }
 
+    // Quando definido, o detalhe depende do usuário que consulta (testes de isolamento das anotações privadas)
+    public Func<Guid?, TechnicalNoteDetailDto?>? ByUser { get; init; }
+
     public int Calls { get; private set; }
 
     public Guid? LastNoteId { get; private set; }
@@ -45,7 +48,7 @@ public sealed class FakeTechnicalNoteQueryService(Func<Guid, Guid?, Task<Technic
         LastNoteId = technicalNoteId;
         LastVersionId = versionId;
         LastUserId = userId;
-        return handler(technicalNoteId, versionId);
+        return ByUser is null ? handler(technicalNoteId, versionId) : Task.FromResult(ByUser(userId));
     }
 
     public static FakeTechnicalNoteQueryService Failing() =>

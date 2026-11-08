@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using NtRadar.Application.Features.PersonalTracking;
+using NtRadar.Application.Features.TechnicalNotes.Queries;
 
 namespace NtRadar.Web.Presentation;
 
@@ -12,5 +13,17 @@ public sealed class ApplicationTrackingActions(IServiceScopeFactory scopeFactory
     {
         await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<TrackingService>().SetStatusAsync(command, cancellationToken);
+    }
+
+    public async Task<AnnotationDto> AddAnnotationAsync(AddAnnotationCommand command, CancellationToken cancellationToken = default)
+    {
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<TrackingService>().AddAnnotationAsync(command, cancellationToken);
+    }
+
+    public async Task DeleteAnnotationAsync(DeleteAnnotationCommand command, CancellationToken cancellationToken = default)
+    {
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<TrackingService>().DeleteAnnotationAsync(command, cancellationToken);
     }
 }

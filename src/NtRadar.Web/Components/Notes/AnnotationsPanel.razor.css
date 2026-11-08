@@ -1,0 +1,109 @@
+.annotations {
+    margin-top: var(--space-5);
+    padding-top: var(--space-5);
+    border-top: 1px solid var(--color-border);
+}
+
+.annotations__title {
+    margin: 0 0 var(--space-3);
+    font-size: var(--text-eyebrow);
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--color-primary);
+}
+
+.annotations__composer {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.annotations__label {
+    font-weight: 600;
+}
+
+.annotations__input {
+    width: 100%;
+    min-height: 5.5rem;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: inherit;
+    font: inherit;
+    resize: vertical;
+}
+
+.annotations__input:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+}
+
+.annotations__composer-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+
+.annotations__counter {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.annotations__error {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft);
+    color: var(--color-danger);
+    font-size: var(--text-sm);
+    font-weight: 600;
+}
+
+.annotations__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.annotation {
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-muted);
+}
+
+/* Texto puro: preserva quebras de linha e quebra palavras longas */
+.annotation__text {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.annotation__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    margin-top: var(--space-2);
+}
+
+.annotation__date {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+}
+
+.annotation__confirm {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+}

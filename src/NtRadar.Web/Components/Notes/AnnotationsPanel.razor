@@ -1,0 +1,168 @@
+@using NtRadar.Application.Features.PersonalTracking
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@using NtRadar.Domain.Entities
+@inject ITrackingActions TrackingActions
+@inject TimeProvider TimeProvider
+@inject ILogger<AnnotationsPanel> Logger
+
+@* Anotações privadas (T-502, FRONTEND-PLAN §4.3), dentro do cartão "Meu acompanhamento" (é filho da ilha TrackingStatusPicker).
+   Compositor com contador n/10000 e a lista do usuário, da mais nova para a mais antiga, com data relativa.
+   O UserId vem da ilha (que o lê do estado de autenticação do circuito) e vai explícito nos comandos.
+   Texto puro: a anotação é escrita como texto (nunca como markup) e quebras de linha são preservadas por CSS (pre-wrap).
+   Depois de salvar/apagar a lista é atualizada pelo resultado da ação, sem recarregar a página. *@
+
+<div class="annotations">
+    <h3 class="annotations__title">Anotações</h3>
+
+    <div class="annotations__composer">
+        <label class="annotations__label" for="annotation-text">Nova anotação</label>
+        <textarea id="annotation-text" class="annotations__input" rows="3" maxlength="@Annotation.MaxTextLength"
+                  placeholder="Escreva uma observação para você" disabled="@_saving"
+                  value="@_text" @oninput="OnInput"></textarea>
+        <div class="annotations__composer-footer">
+            <span class="annotations__counter" aria-live="polite">@_text.Length/@Annotation.MaxTextLength</span>
+            <Button class="annotations__save" Icon="check" Loading="_saving" Disabled="@(string.IsNullOrWhiteSpace(_text))"
+                    OnClick="SaveAsync">Salvar anotação</Button>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <p class="annotations__error" role="alert">@_error</p>
+    }
+
+    @if (_items.Count > 0)
+    {
+        <ul class="annotations__list">
+            @foreach (AnnotationDto item in _items)
+            {
+                <li @key="item.Id" class="annotation">
+                    <p class="annotation__text">@item.Text</p>
+                    <div class="annotation__meta">
+                        <time class="annotation__date" datetime="@DateFormat.Iso(item.CreatedAt)"
+                              title="@DateFormat.ShortWithTime(item.CreatedAt)">@RelativeTime.Ago(item.CreatedAt, TimeProvider.GetUtcNow())</time>
+                        @if (_confirmingId == item.Id)
+                        {
+                            <span class="annotation__confirm" role="group" aria-label="Confirmar a exclusão da anotação">
+                                <span>Apagar esta anotação?</span>
+                                <Button class="annotation__confirm-yes" Variant="ButtonVariant.Danger"
+                                        Loading="_deleting" OnClick="() => DeleteAsync(item)">Sim, apagar</Button>
+                                <Button class="annotation__confirm-no" Variant="ButtonVariant.Ghost"
+                                        Disabled="_deleting" OnClick="CancelDelete">Cancelar</Button>
+                            </span>
+                        }
+                        else
+                        {
+                            <Button class="annotation__delete" Variant="ButtonVariant.Ghost"
+                                    Disabled="_deleting" OnClick="() => AskDelete(item.Id)">Apagar</Button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private List<AnnotationDto> _items = [];
+    private string _text = string.Empty;
+    private bool _saving;
+    private bool _deleting;
+    private Guid? _confirmingId;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid UserId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid TechnicalNoteId { get; set; }
+
+    // Anotações iniciais do usuário (qualquer ordem; a lista sempre mostra da mais nova para a mais antiga)
+    [Parameter]
+    public IReadOnlyList<AnnotationDto> Annotations { get; set; } = [];
+
+    protected override void OnInitialized()
+    {
+        _items = [.. Annotations.OrderByDescending(annotation => annotation.CreatedAt)];
+    }
+
+    private void OnInput(ChangeEventArgs args)
+    {
+        _text = args.Value?.ToString() ?? string.Empty;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || string.IsNullOrWhiteSpace(_text))
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        try
+        {
+            AnnotationDto created = await TrackingActions.AddAnnotationAsync(new AddAnnotationCommand(UserId, TechnicalNoteId, _text));
+            _items.Insert(0, created);
+            _text = string.Empty;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _error = Describe(exception, "Falha ao salvar a anotação da nota {NoteId}.");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void AskDelete(Guid id)
+    {
+        _error = null;
+        _confirmingId = id;
+    }
+
+    private void CancelDelete()
+    {
+        _confirmingId = null;
+    }
+
+    private async Task DeleteAsync(AnnotationDto item)
+    {
+        if (_deleting)
+        {
+            return;
+        }
+
+        _deleting = true;
+        _error = null;
+        try
+        {
+            await TrackingActions.DeleteAnnotationAsync(new DeleteAnnotationCommand(UserId, item.Id));
+            _items.Remove(item);
+            _confirmingId = null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _confirmingId = null;
+            _error = Describe(exception, "Falha ao apagar a anotação da nota {NoteId}.");
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    // Mensagem esperada (NotFound/Domain) em português; qualquer outra falha vai para o log e vira o aviso genérico
+    private string Describe(Exception exception, string logMessage)
+    {
+        string? message = ReviewErrorMessage.For(exception);
+        if (message is null)
+        {
+            Logger.LogError(exception, logMessage, TechnicalNoteId);
+            message = ReviewErrorMessage.Unexpected;
+        }
+
+        return message;
+    }
+}

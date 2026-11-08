@@ -119,6 +119,54 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
     }
 
     [Fact]
+    public async Task Get_Authenticated_ShowsAnnotationComposerAndOnlyTheirOwnAnnotations()
+    {
+        // O fake devolve, para cada usuário, só as anotações dele (como a consulta real filtrada por UserId)
+        FakeTechnicalNoteQueryService fake = new((TechnicalNoteDetailDto?)null)
+        {
+            ByUser = userId => NoteDetailTestData.Detail(tracking: new PersonalTrackingDto(
+                NtRadar.Domain.Enums.TrackingStatus.NotStarted, true,
+                [new AnnotationDto(Guid.NewGuid(), $"segredo-do-usuario-{userId}", DateTimeOffset.UtcNow.AddMinutes(-5))]))
+        };
+        using var authFactory = new AuthWebApplicationFactory();
+        using WebApplicationFactory<Program> withFake = authFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddScoped<ITechnicalNoteQueryService>(_ => fake)));
+
+        (HttpClient clientA, _) = await AccountFlow.CreateSignedInClientAsync(withFake);
+        (HttpClient clientB, _) = await AccountFlow.CreateSignedInClientAsync(withFake);
+        using (clientA)
+        using (clientB)
+        {
+            string htmlA = WebUtility.HtmlDecode(await clientA.GetStringAsync($"/notas/{NoteDetailTestData.NoteId}"));
+            Guid userA = fake.LastUserId!.Value;
+            string htmlB = WebUtility.HtmlDecode(await clientB.GetStringAsync($"/notas/{NoteDetailTestData.NoteId}"));
+            Guid userB = fake.LastUserId!.Value;
+
+            Assert.NotEqual(userA, userB);
+            Assert.Contains("Nova anotação", htmlA);
+            Assert.Contains("Salvar anotação", htmlA);
+            Assert.Contains($"segredo-do-usuario-{userA}", htmlA);
+            Assert.DoesNotContain($"segredo-do-usuario-{userB}", htmlA);
+            Assert.Contains($"segredo-do-usuario-{userB}", htmlB);
+            Assert.DoesNotContain($"segredo-do-usuario-{userA}", htmlB);
+        }
+    }
+
+    [Fact]
+    public async Task Get_Anonymous_HasNoAnnotationComposerNorAnnotations()
+    {
+        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail(
+            tracking: new PersonalTrackingDto(NtRadar.Domain.Enums.TrackingStatus.NotStarted, true,
+                [new AnnotationDto(Guid.NewGuid(), "anotação que o anônimo não pode ver", DateTimeOffset.UtcNow)]))));
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync($"/notas/{NoteDetailTestData.NoteId}"));
+
+        Assert.DoesNotContain("Nova anotação", html);
+        Assert.DoesNotContain("Salvar anotação", html);
+        Assert.DoesNotContain("anotação que o anônimo não pode ver", html);
+    }
+
+    [Fact]
     public async Task Get_DevTab_RendersChanges()
     {
         HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail()));

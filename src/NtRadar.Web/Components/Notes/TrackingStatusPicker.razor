@@ -1,5 +1,6 @@
 @using System.Security.Claims
 @using NtRadar.Application.Features.PersonalTracking
+@using NtRadar.Application.Features.TechnicalNotes.Queries
 @using NtRadar.Domain.Enums
 @inject ITrackingActions TrackingActions
 @inject AuthenticationStateProvider AuthenticationState
@@ -11,7 +12,7 @@
    não tem AuthenticationStateProvider inicializado, então o ICurrentUser dele não é confiável.
    A página só renderiza este componente para quem está logado; sem usuário ele não mostra nada. *@
 
-@if (_userId is not null)
+@if (_userId is { } userId)
 {
     <section class="tracking" aria-labelledby="tracking-title">
         <header class="tracking__header">
@@ -45,6 +46,9 @@
                 <p class="tracking__saved" role="status"><Icon Name="check" Size="14" /> Salvo</p>
             }
         </div>
+
+        @* Anotações privadas (T-502) no mesmo cartão, com o UserId do circuito *@
+        <AnnotationsPanel UserId="userId" TechnicalNoteId="TechnicalNoteId" Annotations="Annotations" />
     </section>
 }
 
@@ -78,6 +82,10 @@
     // Estado atual do acompanhamento (NotStarted quando o usuário ainda não acompanha a NT)
     [Parameter]
     public TrackingStatus Status { get; set; } = TrackingStatus.NotStarted;
+
+    // Anotações privadas do usuário (da mais nova para a mais antiga), da consulta do Detalhe
+    [Parameter]
+    public IReadOnlyList<AnnotationDto> Annotations { get; set; } = [];
 
     protected override async Task OnInitializedAsync()
     {

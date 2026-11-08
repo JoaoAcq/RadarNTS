@@ -18,7 +18,7 @@ public class TrackingServiceTests
 
     public TrackingServiceTests()
     {
-        _service = new TrackingService(_store, _store, _store);
+        _service = new TrackingService(_store, _store, _store, TimeProvider.System);
         Category category = _store.SeedCategory();
         _note = TechnicalNote.Create("2026.001", "NT de teste", category.Id);
         _store.Notes.Add(_note);
