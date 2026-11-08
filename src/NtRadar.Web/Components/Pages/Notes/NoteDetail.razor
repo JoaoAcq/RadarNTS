@@ -104,11 +104,14 @@ else
         </SectionErrorBoundary>
 
         <nav class="note-detail__tabs" aria-label="Seções da análise">
-            @foreach ((string tab, string label) in Tabs)
+            @foreach ((string tab, string label, string shortLabel) in Tabs)
             {
                 bool active = tab == _tab;
                 <a class="note-detail__tab" href="@NoteDetailUrl.For(_detail.TechnicalNoteId, tab, versionParameter)"
-                   aria-current="@(active ? "page" : null)">@label</a>
+                   aria-current="@(active ? "page" : null)">
+                    <span class="note-detail__tab-long">@label</span>
+                    <span class="note-detail__tab-short" aria-hidden="true">@shortLabel</span>
+                </a>
             }
         </nav>
 
@@ -163,11 +166,11 @@ else
 }
 
 @code {
-    private static readonly (string Tab, string Label)[] Tabs =
+    private static readonly (string Tab, string Label, string ShortLabel)[] Tabs =
     [
-        (NoteDetailUrl.SummaryTab, "Resumo executivo"),
-        (NoteDetailUrl.DeveloperTab, "Análise para desenvolvedores"),
-        (NoteDetailUrl.DocumentationTab, "Documentação")
+        (NoteDetailUrl.SummaryTab, "Resumo executivo", "Resumo"),
+        (NoteDetailUrl.DeveloperTab, "Análise para desenvolvedores", "Análise dev"),
+        (NoteDetailUrl.DocumentationTab, "Documentação", "Docs")
     ];
 
     private TechnicalNoteDetailDto? _detail;

@@ -13,7 +13,7 @@ public class ApplicationCollectionStatusSourceTests
         new(Guid.NewGuid(), Finished.AddMinutes(-2), Finished, outcome, false, 1, 0, 0, 0, 0, 0);
 
     private static Task<CollectionStatusView> GetAsync(CollectionStatusDto dto) =>
-        new ApplicationCollectionStatusSource(new ServiceCollection().AddSingleton<ICollectionStatusService>(new StubStatusService(dto)).BuildServiceProvider()).GetAsync();
+        new ApplicationCollectionStatusSource(new ServiceCollection().AddSingleton<ICollectionStatusService>(new StubStatusService(dto)).BuildServiceProvider().GetRequiredService<IServiceScopeFactory>()).GetAsync();
 
     [Fact]
     public async Task NeverRan_IsUnknown()
@@ -56,9 +56,42 @@ public class ApplicationCollectionStatusSourceTests
         services.AddScoped<ICollectionStatusService>(_ => throw new InvalidOperationException("sem connection string"));
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        ApplicationCollectionStatusSource source = new(provider);
+        ApplicationCollectionStatusSource source = new(provider.GetRequiredService<IServiceScopeFactory>());
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.GetAsync());
+    }
+
+    // T-608: o chip e a página rodam ao mesmo tempo; com o DbContext da requisição compartilhado a consulta do chip
+    // falhava e virava "Coleta sem registro". A fonte precisa usar um escopo próprio, nunca o da requisição.
+    [Fact]
+    public async Task UsesItsOwnScope_EvenWhileTheRequestScopeIsBusy()
+    {
+        ServiceCollection services = new();
+        services.AddScoped<BusyContext>();
+        services.AddScoped<ICollectionStatusService, BusyContextStatusService>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        await using AsyncServiceScope requestScope = provider.CreateAsyncScope();
+        requestScope.ServiceProvider.GetRequiredService<BusyContext>().Busy = true; // consulta da página em andamento
+
+        ApplicationCollectionStatusSource source = new(provider.GetRequiredService<IServiceScopeFactory>());
+        CollectionStatusView view = await source.GetAsync();
+
+        Assert.Equal(new CollectionStatusView(Finished, true, false), view);
+    }
+
+    private sealed class BusyContext
+    {
+        public bool Busy { get; set; }
+    }
+
+    private sealed class BusyContextStatusService(BusyContext context) : ICollectionStatusService
+    {
+        public Task RecordRunAsync(CollectionRunRecord run, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<CollectionStatusDto> GetCollectionStatusAsync(CancellationToken cancellationToken = default) =>
+            context.Busy
+                ? throw new InvalidOperationException("A second operation was started on this context")
+                : Task.FromResult(new CollectionStatusDto(Run(CollectionRunOutcome.Succeeded), Finished));
     }
 
     private sealed class StubStatusService(CollectionStatusDto dto) : ICollectionStatusService

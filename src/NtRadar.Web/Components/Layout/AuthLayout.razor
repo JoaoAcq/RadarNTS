@@ -1,0 +1,45 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Navigation
+
+@* Casca mínima das páginas de conta (T-608): só marca e tema. Sem menu lateral, barra inferior nem status da coleta,
+   que não fazem sentido antes do login. *@
+
+<a class="skip-link" href="@CurrentLocation.Anchor(Navigation, MainId)">Pular para o conteúdo</a>
+
+<div class="auth-shell">
+    <header class="auth-shell__header">
+        <a class="auth-shell__brand" href="">
+            <Icon Name="radar" Size="24" Class="auth-shell__brand-icon" />
+            <span>Radar<span class="auth-shell__brand-accent">NTS</span></span>
+        </a>
+        <details class="auth-shell__theme">
+            <summary class="auth-shell__theme-trigger" aria-label="Tema">
+                <Icon Name="@ThemeToggle.IconFor(_theme)" Size="20" />
+            </summary>
+            <div class="auth-shell__theme-panel">
+                <ThemeToggle Theme="_theme" />
+            </div>
+        </details>
+    </header>
+    <main id="@MainId" class="auth-shell__content page-enter" tabindex="-1">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet role="alert">
+    Ocorreu um erro inesperado.
+    <a href="." class="reload">Recarregar</a>
+    <span class="dismiss" role="button" tabindex="0" aria-label="Dispensar aviso">🗙</span>
+</div>
+
+@code {
+    private const string MainId = "conteudo";
+
+    private ThemeMode _theme;
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override void OnParametersSet() =>
+        _theme = ThemePreference.FromCookie(HttpContext?.Request.Cookies[ThemePreference.CookieName]);
+}

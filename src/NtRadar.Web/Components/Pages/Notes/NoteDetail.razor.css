@@ -85,15 +85,11 @@
     font-size: 0.875rem;
 }
 
-/* Cartões de data: 1 coluna no celular (rolagem curta), 3 em linha a partir do tablet */
+/* Cartões de data: 1 coluna no celular (sem meia linha vazia), 3 em linha a partir do tablet */
 .note-detail__dates {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
-}
-
-.note-detail__dates > :last-child {
-    grid-column: 1 / -1;
 }
 
 @media (min-width: 640px) {
@@ -101,13 +97,10 @@
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: var(--space-4);
     }
-
-    .note-detail__dates > :last-child {
-        grid-column: auto;
-    }
 }
 
-/* Abas por link: rolam na horizontal no celular e ficam coladas no topo ao rolar */
+/* Abas por link, coladas no topo ao rolar. No celular dividem a largura (rótulos curtos) e, se ainda não couberem,
+   rolam na horizontal (fallback) */
 .note-detail__tabs {
     position: sticky;
     top: var(--top-bar-height, 0);
@@ -118,6 +111,10 @@
     border-bottom: 1px solid var(--color-border);
     background: var(--color-bg);
     scrollbar-width: none;
+}
+
+.note-detail__tab-short {
+    display: none;
 }
 
 .note-detail__tab {
@@ -131,6 +128,27 @@
     font-weight: 600;
     text-decoration: none;
     white-space: nowrap;
+}
+
+@media (max-width: 639.98px) {
+    .note-detail__tab {
+        flex: 1 0 auto;
+        justify-content: center;
+        padding: 0 var(--space-3);
+    }
+
+    .note-detail__tab-long {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+
+    .note-detail__tab-short {
+        display: inline;
+    }
 }
 
 .note-detail__tab:hover {

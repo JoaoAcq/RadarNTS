@@ -1,6 +1,11 @@
-// Gera os prints responsivos (T-607). Uso: dotnet run --project tools/Screenshots -- [baseUrl] [email] [senha] [pastaSaida] [idDaNota] [pagina]
+// Gera os prints responsivos (T-607). Uso: dotnet run --project tools/Screenshots -- [baseUrl] [email] [senha] [pastaSaida] [idDaNota] [pagina] [--viewport-only | --full-page]
+// --viewport-only (padrão, T-608): só a área visível, para os menus fixos não aparecerem no meio da imagem;
+// --full-page: página inteira (os menus fixos ficam onde estiverem na rolagem).
 // Requer o app rodando e o Microsoft Edge (ou Chrome) instalado; não baixa navegadores.
 using Microsoft.Playwright;
+
+bool fullPage = args.Contains("--full-page");
+args = args.Where(a => a is not "--full-page" and not "--viewport-only").ToArray();
 
 string baseUrl = args.Length > 0 ? args[0] : "http://localhost:5080";
 string email = args.Length > 1 ? args[1] : "prints@exemplo.test";
@@ -79,7 +84,7 @@ foreach (int w in widths)
         await p.WaitForLoadStateAsync(LoadState.NetworkIdle);
         await Task.Delay(1500);
         string file = Path.Combine(outDir, $"{name}-{w}-{theme}.png");
-        await p.ScreenshotAsync(new() { Path = file, FullPage = true });
+        await p.ScreenshotAsync(new() { Path = file, FullPage = fullPage });
         Console.WriteLine($"{file} ({new FileInfo(file).Length / 1024} KB)");
         await p.CloseAsync();
     }

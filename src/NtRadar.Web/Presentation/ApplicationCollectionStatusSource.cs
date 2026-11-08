@@ -7,12 +7,16 @@ namespace NtRadar.Web.Presentation;
 // Sem execução registrada = desconhecido. Falhou só quando a execução inteira falhou (Failed); sucesso parcial
 // (parte das fontes) conta como coletado. O DTO não informa "coletando agora", então IsRunning fica sempre false
 // O serviço é resolvido só dentro de GetAsync: sem banco configurado a criação do DbContext lança, e esse erro precisa
-// cair no try/catch do componente (resolvido no construtor, derrubaria o layout de todas as páginas)
-public sealed class ApplicationCollectionStatusSource(IServiceProvider services) : ICollectionStatusSource
+// cair no try/catch do componente (resolvido no construtor, derrubaria o layout de todas as páginas).
+// Escopo PRÓPRIO por consulta (T-608): o chip é inicializado ao mesmo tempo que a página, e no SSR ambos dividiam o
+// DbContext da requisição; a consulta concorrente lançava "second operation was started", o componente engolia o erro
+// e mostrava "Coleta sem registro" só nas páginas que consultam o banco.
+public sealed class ApplicationCollectionStatusSource(IServiceScopeFactory scopeFactory) : ICollectionStatusSource
 {
     public async Task<CollectionStatusView> GetAsync(CancellationToken cancellationToken = default)
     {
-        ICollectionStatusService statusService = services.GetRequiredService<ICollectionStatusService>();
+        await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+        ICollectionStatusService statusService = scope.ServiceProvider.GetRequiredService<ICollectionStatusService>();
         CollectionStatusDto status = await statusService.GetCollectionStatusAsync(cancellationToken);
 
         return status.LastRun is { } lastRun

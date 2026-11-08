@@ -77,3 +77,24 @@ a.pipeline__chip.is-selected {
         white-space: nowrap;
     }
 }
+
+/* Tablet e desktop estreito (menu lateral ocupando espaço): 2×2, sem setas, para a faixa não quebrar deixando uma etapa sozinha */
+@media (min-width: 640px) and (max-width: 1279px) {
+    .pipeline__steps {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .pipeline__step {
+        min-width: 0;
+    }
+
+    .pipeline__arrow {
+        display: none;
+    }
+
+    .pipeline__chip {
+        flex: 1;
+        justify-content: center;
+    }
+}

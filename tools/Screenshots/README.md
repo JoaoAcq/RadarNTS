@@ -1,6 +1,6 @@
 # Screenshots (T-607)
 
-Console tool (Microsoft.Playwright for .NET) that captures full-page PNGs of Radar, Notas, Detalhe, Cronograma, Perfil and Entrar at 390/768/1440 px in light and dark themes, into `docs/screenshots/{page}-{width}-{theme}.png`.
+Console tool (Microsoft.Playwright for .NET) that captures PNGs (viewport only by default, `--full-page` for the whole page) of Radar, Notas, Detalhe, Cronograma, Perfil and Entrar at 390/768/1440 px in light and dark themes, into `docs/screenshots/{page}-{width}-{theme}.png`.
 It uses the locally installed Microsoft Edge (fallback: Chrome); it downloads no browser. Not part of NtRadar.slnx.
 
 ## Usage
@@ -12,3 +12,7 @@ It uses the locally installed Microsoft Edge (fallback: Chrome); it downloads no
 - E-mail: prints@exemplo.test
 - Senha: não versionada. Crie a conta pela página de cadastro com uma senha sua e passe-a como argumento.
 The tool logs in with it, or creates it via /Account/Register on first run.
+
+## Capture mode (T-608)
+- `--viewport-only` (default): only the visible viewport, so fixed navs (top/bottom bars) are not repeated mid-image. Used for README shots.
+- `--full-page`: whole scrollable page. Pass either flag anywhere in the arguments.
