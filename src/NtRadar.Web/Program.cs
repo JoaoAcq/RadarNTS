@@ -85,7 +85,7 @@ if (MaintenanceCommands.IsCleanupRequested(args))
 {
     Environment.ExitCode = await MaintenanceCommands.RunCleanupAsync(
         app.Services,
-        MaintenanceCommands.IsDryRun(args),
+        args,
         Console.Out);
     return;
 }

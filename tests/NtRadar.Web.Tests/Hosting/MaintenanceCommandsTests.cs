@@ -58,6 +58,11 @@ public class MaintenanceCommandsTests
         {
             return Task.FromResult<IReadOnlyList<CollectedPublication>>([]);
         }
+
+        public Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new ListingCollection([], 0, 0));
+        }
     }
 
     private sealed class NoOpCleanup : INoteCleanupRepository, IUnitOfWork
@@ -98,7 +103,7 @@ public class MaintenanceCommandsTests
 
         int exitCode = await MaintenanceCommands.RunCleanupAsync(provider, dryRun: true, output);
 
-        Assert.Equal(MaintenanceCommands.Success, exitCode);
+        Assert.Equal(MaintenanceCommands.PartiallyCompleted, exitCode);
         Assert.Contains("ignorada: listagem vazia", output.ToString());
     }
 
@@ -112,5 +117,84 @@ public class MaintenanceCommandsTests
 
         Assert.Equal(MaintenanceCommands.Failure, exitCode);
         Assert.Contains("Falha na limpeza", output.ToString());
+    }
+
+    [Theory]
+    [InlineData(new string[0], 20, false)]
+    [InlineData(new[] { "--force" }, 20, true)]
+    [InlineData(new[] { "--max-deletions", "5" }, 5, false)]
+    [InlineData(new[] { "--max-deletions=7", "--FORCE" }, 7, true)]
+    public void ParseOptions_ReadsMaxDeletionsAndForce(string[] args, int maxDeletions, bool force)
+    {
+        NonCurrentNotesCleanupOptions options = MaintenanceCommands.ParseOptions(args);
+
+        Assert.Equal((maxDeletions, force), (options.MaxDeletions, options.Force));
+    }
+
+    [Theory]
+    [InlineData("abc")]
+    [InlineData("-1")]
+    [InlineData("")]
+    public void ParseOptions_InvalidMaxDeletions_Throws(string value)
+    {
+        Assert.Throws<ArgumentException>(() => MaintenanceCommands.ParseOptions(["--max-deletions", value]));
+    }
+
+    [Fact]
+    public void ParseOptions_MaxDeletionsWithoutValue_Throws()
+    {
+        Assert.Throws<ArgumentException>(() => MaintenanceCommands.ParseOptions(["--max-deletions"]));
+    }
+
+    [Theory]
+    [InlineData(0, 0, null, MaintenanceCommands.Success)]
+    [InlineData(1, 0, "listagem vazia", MaintenanceCommands.PartiallyCompleted)]
+    [InlineData(1, 1, null, MaintenanceCommands.PartiallyCompleted)]
+    public void ExitCodeFor_ReflectsSkippedCategoriesAndFailures(int candidates, int failed, string? skipped, int expected)
+    {
+        NonCurrentNotesCleanupSummary summary = new(
+            false,
+            [new CategoryCleanupResult("NFE", "nfe", 1, Enumerable.Repeat("x", candidates).ToList(), candidates - failed, failed, skipped)]);
+
+        Assert.Equal(expected, MaintenanceCommands.ExitCodeFor(summary));
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_SkippedCategory_ReturnsPartialCode()
+    {
+        ServiceProvider provider = BuildProvider(new EmptyScraper());
+        await using (provider)
+        {
+            int exitCode = await MaintenanceCommands.RunCleanupAsync(provider, ["--dry-run"], new StringWriter());
+
+            Assert.Equal(MaintenanceCommands.PartiallyCompleted, exitCode);
+        }
+    }
+
+    [Fact]
+    public async Task RunCleanupAsync_InvalidOption_ReturnsFailureCode()
+    {
+        ServiceProvider provider = BuildProvider(new EmptyScraper());
+        await using (provider)
+        {
+            StringWriter output = new();
+
+            int exitCode = await MaintenanceCommands.RunCleanupAsync(provider, ["--max-deletions", "x"], output);
+
+            Assert.Equal(MaintenanceCommands.Failure, exitCode);
+            Assert.Contains("max-deletions", output.ToString());
+        }
+    }
+
+    private static ServiceProvider BuildProvider(INoteSourceScraper scraper)
+    {
+        ServiceCollection services = new();
+        NoOpCleanup cleanup = new();
+        services.AddSingleton<INoteCleanupRepository>(cleanup);
+        services.AddSingleton<IUnitOfWork>(cleanup);
+        services.AddSingleton(scraper);
+        services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(NullLogger<>));
+        services.AddScoped<NonCurrentNotesCleanupService>();
+        return services.BuildServiceProvider();
     }
 }

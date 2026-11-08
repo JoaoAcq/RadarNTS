@@ -16,6 +16,11 @@ public class INoteSourceScraperTests
         {
             return Task.FromResult<IReadOnlyList<CollectedPublication>>([]);
         }
+
+        public Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
+        {
+            return Task.FromResult(new ListingCollection([], 0, 0));
+        }
     }
 
     [Fact]

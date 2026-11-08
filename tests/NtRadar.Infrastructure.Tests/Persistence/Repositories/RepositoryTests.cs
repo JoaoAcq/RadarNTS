@@ -341,6 +341,29 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task NoteCleanupRepository_ListNotesAsync_CountsTrackingsAndAnnotations()
+    {
+        (TechnicalNote withData, _) = await SeedNoteAsync("2020.001");
+        (TechnicalNote empty, _) = await SeedNoteAsync("2020.002");
+        Tracking first = Tracking.Create(Guid.NewGuid(), withData.Id);
+        Tracking second = Tracking.Create(Guid.NewGuid(), withData.Id);
+        _context.AddRange(
+            first,
+            second,
+            Annotation.Create(first.Id, "a", DateTimeOffset.UtcNow),
+            Annotation.Create(first.Id, "b", DateTimeOffset.UtcNow),
+            Annotation.Create(first.Id, "c", DateTimeOffset.UtcNow));
+        await _context.SaveChangesAsync();
+
+        IReadOnlyList<StoredNote> notes = await new NoteCleanupRepository(_context).ListNotesAsync("NFE");
+
+        StoredNote data = notes.Single(n => n.Id == withData.Id);
+        StoredNote none = notes.Single(n => n.Id == empty.Id);
+        Assert.Equal((2, 3), (data.TrackingCount, data.AnnotationCount));
+        Assert.Equal((0, 0), (none.TrackingCount, none.AnnotationCount));
+    }
+
+    [Fact]
     public async Task NoteCleanupRepository_DeletesTheNoteWithAllItsDependentsAndKeepsTheOthers()
     {
         (TechnicalNote doomed, NoteVersion doomedVersion) = await SeedNoteAsync("2020.001");

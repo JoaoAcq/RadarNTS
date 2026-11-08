@@ -7,9 +7,11 @@ namespace NtRadar.Application.Features.Maintenance;
 // Manutenção (T-206): apaga do banco as NTs que não estão mais na listagem vigente do portal.
 //
 // Por scraper: coleta a lista vigente -> compara com as NTs gravadas da categoria -> candidatas = número fora da lista
-// e que não começa com "EX " (exemplos de desenvolvimento). Nunca apaga com base em listagem falha ou vazia: a categoria
-// inteira é ignorada. Cada NT é apagada em ordem segura para as chaves estrangeiras (anotações, acompanhamentos, marcos,
-// análises, versões, NT) e num único SaveChanges; a falha de uma NT não interrompe as demais.
+// e que não começa com "EX " (exemplos de desenvolvimento). Nunca apaga com base em listagem falha, vazia ou parcial
+// (itens não interpretados): a categoria inteira é ignorada. Também ignora a categoria quando há mais candidatas que o
+// limite (MaxDeletions) ou quando alguma tem dados de usuários (acompanhamentos/anotações) sem Force.
+// Cada NT é apagada em ordem segura para as chaves estrangeiras (anotações, acompanhamentos, marcos, análises,
+// versões, NT) e num único SaveChanges; sem Force, dados de usuários vistos só na carga para remoção também a poupam; a falha de uma NT não interrompe as demais.
 public sealed class NonCurrentNotesCleanupService(
     IEnumerable<INoteSourceScraper> scrapers,
     INoteCleanupRepository cleanup,
@@ -19,13 +21,17 @@ public sealed class NonCurrentNotesCleanupService(
     // Prefixo dos exemplos de desenvolvimento (seed), sempre preservados
     public const string ExamplePrefix = "EX ";
 
-    public async Task<NonCurrentNotesCleanupSummary> RunAsync(bool dryRun, CancellationToken cancellationToken = default)
+    public async Task<NonCurrentNotesCleanupSummary> RunAsync(
+        bool dryRun,
+        NonCurrentNotesCleanupOptions? options = null,
+        CancellationToken cancellationToken = default)
     {
+        options ??= new NonCurrentNotesCleanupOptions();
         List<CategoryCleanupResult> results = [];
         foreach (INoteSourceScraper scraper in scrapers)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            results.Add(await CleanCategoryAsync(scraper, dryRun, cancellationToken));
+            results.Add(await CleanCategoryAsync(scraper, dryRun, options, cancellationToken));
         }
 
         NonCurrentNotesCleanupSummary summary = new(dryRun, results);
@@ -37,15 +43,30 @@ public sealed class NonCurrentNotesCleanupService(
         return summary;
     }
 
-    private async Task<CategoryCleanupResult> CleanCategoryAsync(INoteSourceScraper scraper, bool dryRun, CancellationToken cancellationToken)
+    private async Task<CategoryCleanupResult> CleanCategoryAsync(
+        INoteSourceScraper scraper,
+        bool dryRun,
+        NonCurrentNotesCleanupOptions options,
+        CancellationToken cancellationToken)
     {
         string categoryCode = scraper.CategoryCode.Trim().ToUpperInvariant();
 
         HashSet<string> current;
         try
         {
-            IReadOnlyList<CollectedPublication> publications = await scraper.CollectAsync(cancellationToken);
-            current = publications
+            ListingCollection listing = await scraper.CollectForMaintenanceAsync(cancellationToken);
+            if (listing.SkippedCount > 0)
+            {
+                logger.LogWarning(
+                    "Fonte {SourceName}: listagem parcial ({SkippedCount} de {EntryCount} itens não interpretados); categoria {CategoryCode} ignorada, nada será apagado.",
+                    scraper.SourceName,
+                    listing.SkippedCount,
+                    listing.EntryCount,
+                    categoryCode);
+                return Skip(scraper, categoryCode, $"listagem parcial: {listing.SkippedCount} itens não interpretados");
+            }
+
+            current = listing.Publications
                 .Where(publication => string.Equals(publication.CategoryCode, categoryCode, StringComparison.OrdinalIgnoreCase))
                 .Select(publication => publication.Number)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -76,8 +97,26 @@ public sealed class NonCurrentNotesCleanupService(
             stored.Count,
             candidates.Count);
 
+        List<string> candidateNumbers = candidates.Select(note => note.Number).ToList();
+
+        if (candidates.Count > options.MaxDeletions)
+        {
+            string reason = $"{candidates.Count} candidatas excedem o limite de {options.MaxDeletions} (use --max-deletions)";
+            logger.LogWarning("Categoria {CategoryCode} ignorada, nada será apagado: {Reason}.", categoryCode, reason);
+            return Skip(scraper, categoryCode, reason, current.Count, candidateNumbers);
+        }
+
+        List<StoredNote> withUserData = candidates.Where(note => note.TrackingCount > 0 || note.AnnotationCount > 0).ToList();
+        if (withUserData.Count > 0 && !options.Force)
+        {
+            string reason = $"NTs com acompanhamentos ou anotações de usuários ({string.Join(", ", withUserData.Select(note => note.Number))}); use --force para apagar";
+            logger.LogWarning("Categoria {CategoryCode} ignorada, nada será apagado: {Reason}.", categoryCode, reason);
+            return Skip(scraper, categoryCode, reason, current.Count, candidateNumbers);
+        }
+
         int deleted = 0;
         int failed = 0;
+        List<string> skippedNotes = [];
         foreach (StoredNote candidate in candidates)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -90,10 +129,16 @@ public sealed class NonCurrentNotesCleanupService(
 
             try
             {
-                if (await DeleteNoteAsync(candidate, cancellationToken))
+                switch (await DeleteNoteAsync(candidate, options.Force, cancellationToken))
                 {
-                    deleted++;
-                    logger.LogInformation("NT {Number} ({Title}) apagada.", candidate.Number, candidate.Title);
+                    case DeleteOutcome.Deleted:
+                        deleted++;
+                        logger.LogInformation("NT {Number} ({Title}) apagada.", candidate.Number, candidate.Title);
+                        break;
+                    case DeleteOutcome.UserData:
+                        skippedNotes.Add($"{candidate.Number}: dados de usuários surgiram depois da listagem; use --force para apagar");
+                        logger.LogWarning("NT {Number} ignorada: tem acompanhamentos ou anotações de usuários (sem --force).", candidate.Number);
+                        break;
                 }
             }
             catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
@@ -107,19 +152,26 @@ public sealed class NonCurrentNotesCleanupService(
             categoryCode,
             scraper.SourceName,
             current.Count,
-            candidates.Select(note => note.Number).ToList(),
+            candidateNumbers,
             deleted,
             failed,
-            null);
+            null,
+            skippedNotes);
     }
 
     // Ordem segura para as FKs: anotações -> acompanhamentos -> marcos -> análises -> versões -> NT
-    private async Task<bool> DeleteNoteAsync(StoredNote candidate, CancellationToken cancellationToken)
+    private async Task<DeleteOutcome> DeleteNoteAsync(StoredNote candidate, bool force, CancellationToken cancellationToken)
     {
         NoteDeletion? deletion = await cleanup.LoadForDeletionAsync(candidate.Id, cancellationToken);
         if (deletion is null)
         {
-            return false;
+            return DeleteOutcome.Missing;
+        }
+
+        // Reconfere com a carga rastreada: acompanhamentos/anotações podem ter surgido depois da listagem
+        if (!force && (deletion.Trackings.Count > 0 || deletion.Annotations.Count > 0))
+        {
+            return DeleteOutcome.UserData;
         }
 
         foreach (var annotation in deletion.Annotations)
@@ -150,11 +202,23 @@ public sealed class NonCurrentNotesCleanupService(
         cleanup.Remove(deletion.Note);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return true;
+        return DeleteOutcome.Deleted;
     }
 
-    private static CategoryCleanupResult Skip(INoteSourceScraper scraper, string categoryCode, string reason)
+    private enum DeleteOutcome
     {
-        return new CategoryCleanupResult(categoryCode, scraper.SourceName, 0, [], 0, 0, reason);
+        Deleted,
+        Missing,
+        UserData,
+    }
+
+    private static CategoryCleanupResult Skip(
+        INoteSourceScraper scraper,
+        string categoryCode,
+        string reason,
+        int currentCount = 0,
+        IReadOnlyList<string>? candidates = null)
+    {
+        return new CategoryCleanupResult(categoryCode, scraper.SourceName, currentCount, candidates ?? [], 0, 0, reason);
     }
 }

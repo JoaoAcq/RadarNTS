@@ -16,7 +16,10 @@ internal sealed class FakeNoteCleanupRepository : INoteCleanupRepository, IUnitO
 
     public List<string> DeletedNumbers { get; } = [];
 
-    public NoteDeletion AddNote(string categoryCode, string number, int versions = 1, int trackings = 1, int annotations = 1)
+    // Simula dados de usuários criados depois da listagem: ListNotesAsync informa 0/0, mas a carga para remoção traz tudo
+    public bool StaleListing { get; set; }
+
+    public NoteDeletion AddNote(string categoryCode, string number, int versions = 1, int trackings = 0, int annotations = 0)
     {
         TechnicalNote note = TechnicalNote.Create(number, "NT " + number, Guid.NewGuid());
         List<NoteVersion> versionList = Enumerable.Range(0, versions)
@@ -46,7 +49,7 @@ internal sealed class FakeNoteCleanupRepository : INoteCleanupRepository, IUnitO
     public Task<IReadOnlyList<StoredNote>> ListNotesAsync(string categoryCode, CancellationToken cancellationToken = default)
     {
         IReadOnlyList<StoredNote> notes = _byCategory.TryGetValue(categoryCode, out List<NoteDeletion>? list)
-            ? list.Select(d => new StoredNote(d.Note.Id, d.Note.Number, d.Note.Title)).ToList()
+            ? list.Select(d => new StoredNote(d.Note.Id, d.Note.Number, d.Note.Title, StaleListing ? 0 : d.Trackings.Count, StaleListing ? 0 : d.Annotations.Count)).ToList()
             : [];
         return Task.FromResult(notes);
     }

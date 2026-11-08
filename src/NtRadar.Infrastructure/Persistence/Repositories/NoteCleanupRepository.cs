@@ -16,7 +16,13 @@ public sealed class NoteCleanupRepository(NtRadarDbContext context) : INoteClean
                 from note in context.TechnicalNotes.AsNoTracking()
                 join category in context.Categories.AsNoTracking() on note.CategoryId equals category.Id
                 where category.Code == categoryCode
-                select new StoredNote(note.Id, note.Number, note.Title))
+                select new StoredNote(
+                    note.Id,
+                    note.Number,
+                    note.Title,
+                    context.Trackings.Count(tracking => tracking.TechnicalNoteId == note.Id),
+                    context.Annotations.Count(annotation => context.Trackings.Any(
+                        tracking => tracking.Id == annotation.TrackingId && tracking.TechnicalNoteId == note.Id))))
             .ToListAsync(cancellationToken);
     }
 

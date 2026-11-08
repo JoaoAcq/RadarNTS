@@ -28,7 +28,8 @@ public interface INoteCleanupRepository
 }
 
 // Identificação de uma NT gravada (só leitura)
-public sealed record StoredNote(Guid Id, string Number, string Title);
+// TrackingCount/AnnotationCount: dados de usuários que se perderiam com a remoção da NT
+public sealed record StoredNote(Guid Id, string Number, string Title, int TrackingCount = 0, int AnnotationCount = 0);
 
 // Tudo o que precisa sair do banco junto com a NT, já rastreado
 public sealed record NoteDeletion(

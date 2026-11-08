@@ -112,6 +112,41 @@ public sealed class NfePortalScraperTests
     }
 
     [Fact]
+    public async Task CollectForMaintenanceAsync_PartialSkip_ReportsSkippedCount()
+    {
+        var html = Listing(
+            Entry("Nota Técnica 2026.007 v.1.10 - Publicada em 01/10/2026"),
+            Entry("Documento 1"),
+            Entry("Documento 2"));
+        var scraper = CreateScraper(new FakeHandler(_ => Html(Encoding.UTF8.GetBytes(html), "utf-8")));
+
+        var result = await scraper.CollectForMaintenanceAsync(CancellationToken.None);
+
+        Assert.Single(result.Publications);
+        Assert.Equal(3, result.EntryCount);
+        Assert.Equal(2, result.SkippedCount);
+    }
+
+    [Fact]
+    public async Task CollectForMaintenanceAsync_NoSkips_ReportsZeroSkipped()
+    {
+        var scraper = CreateScraper(new FakeHandler(_ => Html(Encoding.UTF8.GetBytes(ValidListing), "utf-8")));
+
+        var result = await scraper.CollectForMaintenanceAsync(CancellationToken.None);
+
+        Assert.Equal((1, 1, 0), (result.Publications.Count, result.EntryCount, result.SkippedCount));
+    }
+
+    [Fact]
+    public async Task CollectForMaintenanceAsync_AllEntriesSkipped_Throws()
+    {
+        var html = Listing(Entry("Documento 1"));
+        var scraper = CreateScraper(new FakeHandler(_ => Html(Encoding.UTF8.GetBytes(html), "utf-8")));
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => scraper.CollectForMaintenanceAsync(CancellationToken.None));
+    }
+
+    [Fact]
     public void Identity_IsNfePortal()
     {
         var scraper = CreateScraper(new FakeHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)));

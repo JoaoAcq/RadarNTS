@@ -33,6 +33,27 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
 
     public async Task<IReadOnlyList<CollectedPublication>> CollectAsync(CancellationToken cancellationToken)
     {
+        var collection = await FetchListingAsync(cancellationToken);
+        if (collection.SkippedCount > 0)
+        {
+            logger.LogWarning(
+                "Scraper {SourceName}: {SkippedCount} de {EntryCount} itens da listagem foram descartados por não poderem ser interpretados.",
+                SourceName,
+                collection.SkippedCount,
+                collection.EntryCount);
+        }
+
+        return collection.Publications;
+    }
+
+    // Para a limpeza do banco: devolve também a contagem de itens não interpretados, para ela recusar listagens parciais
+    public Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
+    {
+        return FetchListingAsync(cancellationToken);
+    }
+
+    private async Task<ListingCollection> FetchListingAsync(CancellationToken cancellationToken)
+    {
         using var response = await httpClient.GetAsync(ListingUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
 
@@ -51,17 +72,7 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
             throw new InvalidDataException($"Nenhum dos {listing.EntryCount} itens da listagem de {ListingUrl} pôde ser interpretado.");
         }
 
-        var skipped = listing.EntryCount - listing.Publications.Count;
-        if (skipped > 0)
-        {
-            logger.LogWarning(
-                "Scraper {SourceName}: {SkippedCount} de {EntryCount} itens da listagem foram descartados por não poderem ser interpretados.",
-                SourceName,
-                skipped,
-                listing.EntryCount);
-        }
-
-        return listing.Publications;
+        return new ListingCollection(listing.Publications, listing.EntryCount, listing.EntryCount - listing.Publications.Count);
     }
 
     // A página declara ISO-8859-1: usa o charset do cabeçalho; sem ele, tenta UTF-8 estrito e cai para Latin-1

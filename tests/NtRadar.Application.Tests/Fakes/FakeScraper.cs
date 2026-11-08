@@ -14,6 +14,9 @@ internal sealed class FakeScraper(
 
     public int Calls { get; private set; }
 
+    // Itens da listagem que o scraper não conseguiu interpretar (listagem parcial)
+    public int Skipped { get; init; }
+
     public static FakeScraper Returning(string sourceName, params CollectedPublication[] publications)
     {
         return new FakeScraper(sourceName, _ => Task.FromResult<IReadOnlyList<CollectedPublication>>(publications));
@@ -38,5 +41,12 @@ internal sealed class FakeScraper(
     {
         Calls++;
         return collect(cancellationToken);
+    }
+
+    public async Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
+    {
+        Calls++;
+        IReadOnlyList<CollectedPublication> publications = await collect(cancellationToken);
+        return new ListingCollection(publications, publications.Count + Skipped, Skipped);
     }
 }

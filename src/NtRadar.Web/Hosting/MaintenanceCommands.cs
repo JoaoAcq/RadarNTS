@@ -11,10 +11,17 @@ public static class MaintenanceCommands
 
     public const string DryRunArgument = "--dry-run";
 
-    // Código de saída: 0 = concluído, 1 = falha inesperada
+    public const string ForceArgument = "--force";
+
+    public const string MaxDeletionsArgument = "--max-deletions";
+
+    // Código de saída: 0 = tudo executado, sem falhas nem categorias ignoradas; 1 = falha inesperada;
+    // 2 = concluído com categoria ignorada ou falha ao apagar alguma NT
     public const int Success = 0;
 
     public const int Failure = 1;
+
+    public const int PartiallyCompleted = 2;
 
     public static bool IsCleanupRequested(IEnumerable<string> args)
     {
@@ -30,8 +37,83 @@ public static class MaintenanceCommands
         return args.Any(arg => string.Equals(arg, DryRunArgument, StringComparison.OrdinalIgnoreCase));
     }
 
+    // Lê --max-deletions N (ou --max-deletions=N) e --force; valor ausente ou inválido lança ArgumentException
+    public static NonCurrentNotesCleanupOptions ParseOptions(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        int maxDeletions = NonCurrentNotesCleanupOptions.DefaultMaxDeletions;
+        bool force = false;
+        for (int i = 0; i < args.Count; i++)
+        {
+            string arg = args[i];
+            if (string.Equals(arg, ForceArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                force = true;
+            }
+            else if (string.Equals(arg, MaxDeletionsArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                maxDeletions = ParseMaxDeletions(i + 1 < args.Count ? args[i + 1] : null);
+            }
+            else if (arg.StartsWith(MaxDeletionsArgument + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                maxDeletions = ParseMaxDeletions(arg[(MaxDeletionsArgument.Length + 1)..]);
+            }
+        }
+
+        return new NonCurrentNotesCleanupOptions(maxDeletions, force);
+    }
+
+    private static int ParseMaxDeletions(string? value)
+    {
+        if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int result))
+        {
+            throw new ArgumentException($"{MaxDeletionsArgument} exige um número inteiro maior ou igual a zero (recebido: '{value}').");
+        }
+
+        return result;
+    }
+
+    // 0 só quando nada foi ignorado nem falhou
+    public static int ExitCodeFor(NonCurrentNotesCleanupSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+
+        return summary.HasProblems ? PartiallyCompleted : Success;
+    }
+
+    // Executa a limpeza com as opções lidas dos argumentos da linha de comando
+    public static async Task<int> RunCleanupAsync(IServiceProvider services, IReadOnlyList<string> args, TextWriter output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+
+        NonCurrentNotesCleanupOptions options;
+        try
+        {
+            options = ParseOptions(args);
+        }
+        catch (ArgumentException exception)
+        {
+            await output.WriteLineAsync($"Argumento inválido: {exception.Message}");
+            return Failure;
+        }
+
+        return await RunCleanupAsync(services, IsDryRun(args), output, options, cancellationToken);
+    }
+
     // Executa a limpeza num escopo da aplicação já construída e imprime o resumo
-    public static async Task<int> RunCleanupAsync(IServiceProvider services, bool dryRun, TextWriter output, CancellationToken cancellationToken = default)
+    public static Task<int> RunCleanupAsync(IServiceProvider services, bool dryRun, TextWriter output, CancellationToken cancellationToken = default)
+    {
+        return RunCleanupAsync(services, dryRun, output, null, cancellationToken);
+    }
+
+    private static async Task<int> RunCleanupAsync(
+        IServiceProvider services,
+        bool dryRun,
+        TextWriter output,
+        NonCurrentNotesCleanupOptions? options,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(output);
@@ -41,9 +123,9 @@ public static class MaintenanceCommands
             await using AsyncServiceScope scope = services.CreateAsyncScope();
             var service = scope.ServiceProvider.GetRequiredService<NonCurrentNotesCleanupService>();
 
-            NonCurrentNotesCleanupSummary summary = await service.RunAsync(dryRun, cancellationToken);
+            NonCurrentNotesCleanupSummary summary = await service.RunAsync(dryRun, options, cancellationToken);
             await output.WriteLineAsync(FormatSummary(summary));
-            return Success;
+            return ExitCodeFor(summary);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -67,12 +149,22 @@ public static class MaintenanceCommands
             if (category.Skipped)
             {
                 builder.AppendLine($"    ignorada: {category.SkippedReason}");
+                if (category.Candidates.Count > 0)
+                {
+                    builder.AppendLine($"    candidatas (não apagadas): {string.Join(", ", category.Candidates)}");
+                }
+
                 continue;
             }
 
             builder.AppendLine($"    vigentes no portal: {category.CurrentCount}");
             builder.AppendLine($"    candidatas a apagar: {category.Candidates.Count}");
             builder.AppendLine($"    apagadas: {category.Deleted}");
+            foreach (string note in category.SkippedNotes)
+            {
+                builder.AppendLine($"    ignorada: {note}");
+            }
+
             if (category.Failed > 0)
             {
                 builder.AppendLine($"    falhas: {category.Failed}");
