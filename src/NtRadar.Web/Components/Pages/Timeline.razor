@@ -28,6 +28,7 @@
 @if (_timeline is not null)
 {
     TimelineKpisDto kpis = _timeline.Kpis;
+    <SectionErrorBoundary>
     <section class="timeline-page__kpis" aria-label="Indicadores do cronograma">
         <KpiCard Label="Marcos encontrados" Value="@Format(kpis.Found)" Hint="Ver todos os períodos" Icon="calendar"
                  Href="@PeriodUrl(TimelinePeriod.All)" aria-current="@Current(TimelinePeriod.All)" />
@@ -38,6 +39,7 @@
         <KpiCard class="timeline-page__kpi--past" Label="Já ocorridos" Value="@Format(kpis.Past)" Hint="Antes de hoje" Icon="circle-check"
                  Href="@PeriodUrl(TimelinePeriod.Past)" aria-current="@Current(TimelinePeriod.Past)" />
     </section>
+    </SectionErrorBoundary>
 }
 else if (!_failed)
 {
@@ -106,6 +108,7 @@ else if (_timeline is null)
 }
 else
 {
+    <SectionErrorBoundary>
     @if (_timeline.UsesPreferredCategories)
     {
         <p class="timeline-page__profile-note" role="status">
@@ -135,6 +138,7 @@ else
     {
         <TimelineList Items="_timeline.Items" />
     }
+    </SectionErrorBoundary>
 }
 
 @code {

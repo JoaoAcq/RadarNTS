@@ -1,0 +1,15 @@
+@* Conteúdo da página 404, compartilhado pela página global /not-found e pelas páginas que não achem o recurso
+   (ex.: Detalhe da Nota Técnica): o usuário vê sempre a mesma tela, com saídas para o Radar e para as Notas. *@
+
+<PageTitle>Página não encontrada · RadarNTS</PageTitle>
+
+<PageHeader Eyebrow="Erro 404" Title="Página não encontrada"
+            Subtitle="O endereço pode estar errado ou o conteúdo não existe mais." />
+
+<EmptyState class="not-found" Icon="search" Title="Não encontramos o que você procurava"
+            Description="Confira o endereço digitado ou volte para uma das áreas principais.">
+    <Action>
+        <Button class="not-found__radar" Href="/" Icon="layout-dashboard">Ir para o Radar</Button>
+        <Button class="not-found__notes" Href="/notas" Icon="file-text" Variant="ButtonVariant.Secondary">Ver Notas Técnicas</Button>
+    </Action>
+</EmptyState>

@@ -167,6 +167,8 @@ else
     int first = ((_result.Page - 1) * _result.PageSize) + 1;
     int last = first + _result.Items.Count - 1;
 
+    <SectionErrorBoundary>
+
     <p class="note-list__count" role="status">Mostrando @Format(first)–@Format(last) de @Format(_result.TotalCount) @(_result.TotalCount == 1 ? "nota" : "notas")</p>
 
     <div class="note-list__table @(_signedIn ? "note-list__table--tracking" : null)">
@@ -198,6 +200,7 @@ else
     </ul>
 
     <Pagination Page="_result.Page" TotalPages="_result.TotalPages" UrlFor="PageUrl" />
+    </SectionErrorBoundary>
 }
 
 @code {

@@ -1,11 +1,13 @@
 @using NtRadar.Domain.Enums
 @* Diálogo de confirmação/correção de um marco (T-304): serve para "Promover" um marco não verificado e para "Corrigir"
-   um marco vigente. Data, tipo e descrição já vêm preenchidos; a validação é local (nada é enviado se faltar algo) e
+   um marco vigente. Foco: o initializer JS (NtRadar.Web.lib.module.js) prende o Tab dentro de [data-focus-trap],
+   leva o foco ao primeiro campo ao abrir e o devolve ao botão que abriu o diálogo ao fechar. Data, tipo e descrição já vêm preenchidos; a validação é local (nada é enviado se faltar algo) e
    quem usa o diálogo recebe só valores válidos em OnSubmit. Enquanto Submitting, os botões ficam desabilitados.
    Erros do servidor (conflito, regra de domínio) entram em ErrorMessage e o diálogo continua aberto. *@
 
 <div class="correction-dialog__backdrop">
     <div class="correction-dialog" role="dialog" aria-modal="true" aria-labelledby="correction-title" tabindex="-1"
+         data-focus-trap
          @onkeydown="HandleKeyDownAsync">
         <h2 id="correction-title" class="correction-dialog__title">@Title</h2>
 

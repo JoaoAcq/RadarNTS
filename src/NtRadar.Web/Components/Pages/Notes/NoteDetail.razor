@@ -30,13 +30,8 @@
 }
 else if (_detail is null)
 {
-    <PageTitle>Nota Técnica não encontrada · RadarNTS</PageTitle>
-    <EmptyState Icon="file-text" Title="Nota Técnica não encontrada"
-                Description="O endereço pode estar errado ou a nota (ou a versão pedida) não existe mais.">
-        <Action>
-            <Button Href="/notas" Icon="arrow-left" Variant="ButtonVariant.Secondary">Ver todas as Notas Técnicas</Button>
-        </Action>
-    </EmptyState>
+    @* Mesma tela da página global /not-found; o status 404 já foi marcado em MarkNotFound *@
+    <NotFoundContent />
 }
 else
 {
@@ -98,11 +93,13 @@ else
 
         <VersionSelector NoteId="_detail.TechnicalNoteId" Versions="_detail.Versions" SelectedId="selected.Id" Tab="@_tab" />
 
+        <SectionErrorBoundary>
         <section class="note-detail__dates" aria-label="Datas importantes">
             <DateTile Type="MilestoneType.Homologation" Milestone="_detail.KeyDates.Homologation" />
             <DateTile Type="MilestoneType.Production" Milestone="_detail.KeyDates.Production" />
             <DateTile Type="MilestoneType.Mandatory" Milestone="_detail.KeyDates.Mandatory" />
         </section>
+        </SectionErrorBoundary>
 
         <nav class="note-detail__tabs" role="tablist" aria-label="Seções da Nota Técnica">
             @foreach ((string tab, string label) in Tabs)
@@ -114,6 +111,7 @@ else
         </nav>
 
         <div class="note-detail__panel" role="tabpanel">
+            <SectionErrorBoundary>
             @if (content is null)
             {
                 @AnalysisState(selected)
@@ -148,6 +146,7 @@ else
                     }
                     break;
             }
+            </SectionErrorBoundary>
         </div>
     </div>
 }

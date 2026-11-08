@@ -1,0 +1,44 @@
+@using Microsoft.AspNetCore.Components.Web
+@inherits ErrorBoundaryBase
+@inject ILogger<SectionErrorBoundary> Logger
+@inject NavigationManager Navigation
+
+@* Limita o estrago de uma exceção de renderização a uma seção da página: o resto do layout continua de pé.
+   O motivo real vai só para o log; o usuário vê uma mensagem amigável e "Tentar novamente" (Recover).
+   Em SSR estático não há circuito para tratar o clique, então o botão vira um link que recarrega a página. *@
+
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    <div class="section-error" role="alert">
+        <span class="section-error__icon"><Icon Name="triangle-alert" Size="24" /></span>
+        <div>
+            <p class="section-error__title">@Title</p>
+            <p class="section-error__text">Algo falhou ao montar esta parte da página. O restante continua funcionando.</p>
+            @if (RendererInfo.IsInteractive)
+            {
+                <Button class="section-error__retry" Variant="ButtonVariant.Secondary" Icon="arrow-right"
+                        OnClick="Recover">Tentar novamente</Button>
+            }
+            else
+            {
+                <Button class="section-error__retry" Variant="ButtonVariant.Secondary" Icon="arrow-right"
+                        Href="@Navigation.Uri">Tentar novamente</Button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string Title { get; set; } = "Não foi possível mostrar esta seção.";
+
+    protected override Task OnErrorAsync(Exception exception)
+    {
+        Logger.LogError(exception, "Exceção de renderização em uma seção da página.");
+        return Task.CompletedTask;
+    }
+}

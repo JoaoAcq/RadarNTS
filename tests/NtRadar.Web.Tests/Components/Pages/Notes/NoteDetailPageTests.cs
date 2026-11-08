@@ -122,7 +122,7 @@ public class NoteDetailPageTests : BunitContext
         var service = new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail());
         IRenderedComponent<NoteDetail> cut = RenderPage(null, service: service, query: "?versao=nao-e-guid");
 
-        Assert.Contains("não encontrada", cut.Find(".empty-state").TextContent);
+        Assert.Contains("Página não encontrada", cut.Find("h1").TextContent);
         Assert.Equal(0, service.Calls);
     }
 
@@ -570,7 +570,7 @@ public class NoteDetailPageTests : BunitContext
     {
         IRenderedComponent<NoteDetail> cut = RenderPage(null);
 
-        Assert.Contains("Nota Técnica não encontrada", cut.Find(".empty-state").TextContent);
+        Assert.Contains("Página não encontrada", cut.Find("h1").TextContent);
         Assert.Empty(cut.FindAll("nav.note-detail__tabs"));
     }
 

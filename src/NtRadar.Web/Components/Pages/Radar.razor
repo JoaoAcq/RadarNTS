@@ -65,6 +65,7 @@ else
     RadarKpisDto kpis = _summary.Kpis;
     bool hasNotes = kpis.MonitoredNotes > 0 || _summary.RecentPublications.Count > 0;
 
+    <SectionErrorBoundary>
     <section class="radar__kpis" aria-label="Indicadores">
         <KpiCard Label="Monitoradas" Value="@Format(kpis.MonitoredNotes)" Hint="Notas Técnicas acompanhadas"
                  Icon="file-text" Href="/notas" />
@@ -75,9 +76,11 @@ else
         <KpiCard Label="Categorias cobertas" Value="@Format(kpis.CategoriesCovered)" Hint="@($"de {kpis.TotalCategories} categorias")"
                  Icon="layout-dashboard" Variant="KpiVariant.Dark" Href="/notas" />
     </section>
+    </SectionErrorBoundary>
 
     @if (hasNotes)
     {
+        <SectionErrorBoundary>
         <section class="radar__section" aria-labelledby="radar-upcoming-title">
             <div class="radar__section-header">
                 <h2 id="radar-upcoming-title">Próximos marcos</h2>
@@ -85,8 +88,10 @@ else
             </div>
             <UpcomingMilestones Items="_summary.UpcomingMilestones" />
         </section>
+        </SectionErrorBoundary>
     }
 
+    <SectionErrorBoundary>
     <section class="radar__section" aria-labelledby="radar-recent-title">
         <div class="radar__section-header">
             <h2 id="radar-recent-title">Publicações recentes</h2>
@@ -108,6 +113,7 @@ else
             </ul>
         }
     </section>
+    </SectionErrorBoundary>
 }
 
 @code {

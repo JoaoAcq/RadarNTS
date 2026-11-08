@@ -1,0 +1,7 @@
+/* Os dois botões ficam lado a lado e quebram de linha no celular */
+.not-found ::deep .empty-state__action {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-3);
+}
