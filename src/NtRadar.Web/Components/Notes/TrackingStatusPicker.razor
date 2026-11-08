@@ -1,0 +1,133 @@
+@using System.Security.Claims
+@using NtRadar.Application.Features.PersonalTracking
+@using NtRadar.Domain.Enums
+@inject ITrackingActions TrackingActions
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<TrackingStatusPicker> Logger
+
+@* "Meu acompanhamento" (T-501, FRONTEND-PLAN §4.3): ilha interativa com 4 cartões-rádio (ícone, rótulo e descrição curta).
+   Salva ao escolher, com o feedback discreto "Salvo"; em erro volta ao estado anterior e mostra a mensagem.
+   O UserId é lido aqui, do estado de autenticação do circuito, e vai explícito no comando: o escopo de DI da ação
+   não tem AuthenticationStateProvider inicializado, então o ICurrentUser dele não é confiável.
+   A página só renderiza este componente para quem está logado; sem usuário ele não mostra nada. *@
+
+@if (_userId is not null)
+{
+    <section class="tracking" aria-labelledby="tracking-title">
+        <header class="tracking__header">
+            <h2 id="tracking-title" class="tracking__title">Meu acompanhamento</h2>
+            <p class="tracking__private"><Icon Name="user" Size="14" /> Visível só para você</p>
+        </header>
+
+        <fieldset class="tracking__options" disabled="@_saving">
+            <legend class="visually-hidden">Estado do meu acompanhamento desta nota</legend>
+            @foreach (TrackingStatus status in Options)
+            {
+                DisplayLabel label = DisplayLabels.For(status);
+                bool selected = status == _status;
+                <label @key="status" class="@(selected ? "tracking__card tracking__card--selected" : "tracking__card")">
+                    <input class="tracking__input" type="radio" name="tracking-status" value="@status" checked="@selected"
+                           @onchange="() => ChooseAsync(status)" />
+                    <span class="tracking__icon"><Icon Name="@label.Icon" Size="22" /></span>
+                    <span class="tracking__label">@label.Text</span>
+                    <span class="tracking__description">@Descriptions[status]</span>
+                </label>
+            }
+        </fieldset>
+
+        <div class="tracking__feedback">
+            @if (_error is not null)
+            {
+                <p class="tracking__error" role="alert">@_error</p>
+            }
+            else if (_saved)
+            {
+                <p class="tracking__saved" role="status"><Icon Name="check" Size="14" /> Salvo</p>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private static readonly TrackingStatus[] Options =
+    [
+        TrackingStatus.NotStarted,
+        TrackingStatus.InProgress,
+        TrackingStatus.Implemented,
+        TrackingStatus.NotApplicable
+    ];
+
+    private static readonly Dictionary<TrackingStatus, string> Descriptions = new()
+    {
+        [TrackingStatus.NotStarted] = "Ainda não comecei",
+        [TrackingStatus.InProgress] = "Estou desenvolvendo",
+        [TrackingStatus.Implemented] = "Já está pronta",
+        [TrackingStatus.NotApplicable] = "Não se aplica ao meu caso"
+    };
+
+    private Guid? _userId;
+    private TrackingStatus _status = TrackingStatus.NotStarted;
+    private TrackingStatus _receivedStatus;
+    private bool _saving;
+    private bool _saved;
+    private string? _error;
+
+    [Parameter, EditorRequired]
+    public Guid TechnicalNoteId { get; set; }
+
+    // Estado atual do acompanhamento (NotStarted quando o usuário ainda não acompanha a NT)
+    [Parameter]
+    public TrackingStatus Status { get; set; } = TrackingStatus.NotStarted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState state = await AuthenticationState.GetAuthenticationStateAsync();
+        ClaimsPrincipal user = state.User;
+        _userId = user.Identity?.IsAuthenticated == true && Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out Guid id)
+            ? id
+            : null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        // Só acompanha o parâmetro quando a página o troca (a escolha local vale até lá)
+        if (Status != _receivedStatus || _receivedStatus == default)
+        {
+            _receivedStatus = Status;
+            _status = Status;
+        }
+    }
+
+    private async Task ChooseAsync(TrackingStatus status)
+    {
+        if (_saving || _userId is not { } userId || status == _status)
+        {
+            return;
+        }
+
+        TrackingStatus previous = _status;
+        _status = status;
+        _saving = true;
+        _saved = false;
+        _error = null;
+        try
+        {
+            await TrackingActions.SetStatusAsync(new SetTrackingStatusCommand(userId, TechnicalNoteId, status));
+            _saved = true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _status = previous;
+            _error = ReviewErrorMessage.For(exception);
+            if (_error is null)
+            {
+                Logger.LogError(exception, "Falha ao salvar o acompanhamento da nota {NoteId}.", TechnicalNoteId);
+                _error = ReviewErrorMessage.Unexpected;
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

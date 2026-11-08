@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Application.Features.PersonalTracking;
 using NtRadar.Application.Features.Radar;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Application.Features.TechnicalNotes.Queries;
@@ -27,6 +28,9 @@ public static class DependencyInjection
 
         // Revisão humana da análise (T-304): promover marco não verificado, concluir revisão, recolocar Failed na fila
         services.AddScoped<AnalysisReviewService>();
+
+        // Acompanhamento pessoal (T-501): estado da NT para o usuário logado
+        services.AddScoped<TrackingService>();
 
         // Consultas das telas (T-407): só leitura, sobre o INoteReadRepository da Infrastructure
         services.AddScoped<ITechnicalNoteQueryService, TechnicalNoteQueryService>();

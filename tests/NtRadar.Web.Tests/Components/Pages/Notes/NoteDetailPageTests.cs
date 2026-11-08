@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using NtRadar.Application.Common;
 using NtRadar.Application.Features.Analysis;
@@ -20,6 +21,7 @@ namespace NtRadar.Web.Tests.Components.Pages.Notes;
 public class NoteDetailPageTests : BunitContext
 {
     private readonly FakeNoteReviewActions _actions = new();
+    private readonly FakeTrackingActions _trackingActions = new();
 
     private IRenderedComponent<NoteDetail> RenderPage(
         TechnicalNoteDetailDto? detail,
@@ -30,8 +32,40 @@ public class NoteDetailPageTests : BunitContext
         Services.AddSingleton<ITechnicalNoteQueryService>(service ?? new FakeTechnicalNoteQueryService(detail));
         Services.AddSingleton<ICurrentUser>(signed ? FakeCurrentUser.Signed() : FakeCurrentUser.Anonymous());
         Services.AddSingleton<INoteReviewActions>(_actions);
+        Services.AddSingleton<ITrackingActions>(_trackingActions);
+        Services.AddSingleton<AuthenticationStateProvider>(new FakeAuthenticationStateProvider(signed ? FakeCurrentUser.Signed().UserId : null));
         Services.GetRequiredService<NavigationManager>().NavigateTo($"/notas/{NoteDetailTestData.NoteId}{query}");
         return Render<NoteDetail>(parameters => parameters.Add(p => p.Id, NoteDetailTestData.NoteId));
+    }
+
+    // ---------- Meu acompanhamento (T-501) ----------
+
+    [Fact]
+    public void Tracking_Signed_ShowsCardWithCurrentStatusFromTheDetail()
+    {
+        IRenderedComponent<NoteDetail> cut = RenderPage(
+            NoteDetailTestData.Detail(tracking: new PersonalTrackingDto(TrackingStatus.InProgress, true, [])), signed: true);
+
+        Assert.Contains("Meu acompanhamento", cut.Find(".tracking").TextContent);
+        Assert.True(cut.Find("input.tracking__input[value=InProgress]").HasAttribute("checked"));
+        Assert.Contains("Visível só para você", cut.Find(".tracking").TextContent);
+    }
+
+    [Fact]
+    public void Tracking_SignedWithoutTracking_StartsAsNotStarted()
+    {
+        IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail(), signed: true);
+
+        Assert.True(cut.Find("input.tracking__input[value=NotStarted]").HasAttribute("checked"));
+    }
+
+    [Fact]
+    public void Tracking_Anonymous_HasNoCard()
+    {
+        IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail());
+
+        Assert.Empty(cut.FindAll(".tracking"));
+        Assert.DoesNotContain("Meu acompanhamento", cut.Markup);
     }
 
     // ---------- Cabeçalho ----------

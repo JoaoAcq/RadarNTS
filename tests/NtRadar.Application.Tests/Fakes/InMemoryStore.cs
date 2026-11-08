@@ -18,6 +18,7 @@ internal sealed class InMemoryStore :
     INoteVersionRepository,
     IMilestoneRepository,
     IAnalysisRepository,
+    ITrackingRepository,
     IUnitOfWork
 {
     private readonly List<object> _pending = [];
@@ -40,6 +41,11 @@ internal sealed class InMemoryStore :
 
     public List<Analysis> Analyses { get; } = [];
 
+    public List<Tracking> Trackings { get; } = [];
+
+    // Ação executada no início da N-ésima tentativa de gravação (1 = primeira): simula outra sessão gravando no meio
+    public Dictionary<int, Action> ConcurrentWritesAt { get; } = [];
+
     public int SaveCount { get; private set; }
 
     public Queue<Exception> SaveFailures { get; } = new();
@@ -58,6 +64,11 @@ internal sealed class InMemoryStore :
     public Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         _saveAttempts++;
+        if (ConcurrentWritesAt.Remove(_saveAttempts, out Action? concurrentWrite))
+        {
+            concurrentWrite();
+        }
+
         if (SaveFailures.TryDequeue(out Exception? failure) || SaveFailuresAt.Remove(_saveAttempts, out failure))
         {
             _pending.Clear();
@@ -88,6 +99,7 @@ internal sealed class InMemoryStore :
                 case NoteVersion version: Versions.Add(version); break;
                 case Milestone milestone: Milestones.Add(milestone); break;
                 case Analysis analysis: Analyses.Add(analysis); break;
+                case Tracking tracking: Trackings.Add(tracking); break;
             }
         }
 
@@ -266,4 +278,11 @@ internal sealed class InMemoryStore :
             .Select(version => Load(version)!)
             .ToList());
     }
+
+    Task<Tracking?> ITrackingRepository.GetAsync(Guid userId, Guid technicalNoteId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(Load(Trackings.SingleOrDefault(tracking => tracking.UserId == userId && tracking.TechnicalNoteId == technicalNoteId)));
+    }
+
+    void ITrackingRepository.Add(Tracking tracking) => _pending.Add(tracking);
 }

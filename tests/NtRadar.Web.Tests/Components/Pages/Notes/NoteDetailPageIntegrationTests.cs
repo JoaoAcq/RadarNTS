@@ -83,6 +83,42 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
     }
 
     [Fact]
+    public async Task Get_Anonymous_HasNoTrackingCard()
+    {
+        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail()));
+
+        HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
+        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.DoesNotContain("Meu acompanhamento", html);
+        Assert.DoesNotContain("tracking-status", html);
+    }
+
+    [Fact]
+    public async Task Get_Authenticated_HasTrackingIslandAsInteractiveServerComponent()
+    {
+        TechnicalNoteDetailDto detail = NoteDetailTestData.Detail(
+            tracking: new PersonalTrackingDto(NtRadar.Domain.Enums.TrackingStatus.Implemented, true, []));
+        using var authFactory = new AuthWebApplicationFactory();
+        using WebApplicationFactory<Program> withFake = authFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddScoped<ITechnicalNoteQueryService>(_ => new FakeTechnicalNoteQueryService(detail))));
+        (HttpClient client, _) = await AccountFlow.CreateSignedInClientAsync(withFake);
+        using (client)
+        {
+            HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
+            string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Matches(ServerMarker, html);
+            Assert.Contains("Meu acompanhamento", html);
+            Assert.Contains("Visível só para você", html);
+            Assert.Contains("Implementada", html);
+        }
+    }
+
+    [Fact]
     public async Task Get_DevTab_RendersChanges()
     {
         HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail()));

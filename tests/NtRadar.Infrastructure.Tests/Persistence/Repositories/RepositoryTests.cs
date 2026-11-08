@@ -326,6 +326,49 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("{\"headline\":\"Revisada\"}", (await reading.Analyses.SingleAsync(a => a.Id == latest.Id)).Content);
     }
 
+    // ---------- Acompanhamento (T-501) ----------
+
+    [Fact]
+    public async Task TrackingRepository_Add_IsPersistedBySaveChanges()
+    {
+        (TechnicalNote note, _) = await SeedNoteAsync();
+        Guid userId = Guid.NewGuid();
+        Tracking tracking = Tracking.Create(userId, note.Id);
+        tracking.ChangeStatus(TrackingStatus.InProgress);
+
+        new TrackingRepository(_context).Add(tracking);
+        await new UnitOfWork(_context).SaveChangesAsync();
+
+        await using NtRadarDbContext reading = NewContext();
+        Tracking saved = await reading.Trackings.SingleAsync();
+        Assert.Equal((userId, note.Id, TrackingStatus.InProgress), (saved.UserId, saved.TechnicalNoteId, saved.Status));
+    }
+
+    [Fact]
+    public async Task TrackingRepository_GetAsync_ReturnsTheUsersTrackedTrackingOrNull()
+    {
+        (TechnicalNote note, _) = await SeedNoteAsync();
+        Guid userId = Guid.NewGuid();
+        _context.AddRange(Tracking.Create(userId, note.Id), Tracking.Create(Guid.NewGuid(), note.Id));
+        await _context.SaveChangesAsync();
+
+        await using (NtRadarDbContext editing = NewContext())
+        {
+            TrackingRepository repository = new(editing);
+            Tracking? found = await repository.GetAsync(userId, note.Id);
+
+            Assert.Equal(userId, found?.UserId);
+            Assert.Null(await repository.GetAsync(Guid.NewGuid(), note.Id));
+            Assert.Null(await repository.GetAsync(userId, Guid.NewGuid()));
+
+            found!.ChangeStatus(TrackingStatus.Implemented);
+            await new UnitOfWork(editing).SaveChangesAsync();
+        }
+
+        await using NtRadarDbContext reading = NewContext();
+        Assert.Equal(TrackingStatus.Implemented, (await reading.Trackings.SingleAsync(t => t.UserId == userId)).Status);
+    }
+
     // Marcos gravados com o xmin "do banco" diferente de zero (o PostgreSQL nunca tem xmin 0 numa linha visível);
     // o InMemory guarda o valor informado na inclusão e confere o token no UPDATE/DELETE, como o WHERE xmin = @original
     private async Task<(NoteVersion Version, Milestone Replaced, Milestone Kept)> SeedMilestonesWithXminAsync(uint xmin = 5)

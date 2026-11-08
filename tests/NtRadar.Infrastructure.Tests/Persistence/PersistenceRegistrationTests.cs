@@ -36,6 +36,7 @@ public sealed class PersistenceRegistrationTests
     [InlineData(typeof(INoteVersionRepository), typeof(NoteVersionRepository))]
     [InlineData(typeof(IMilestoneRepository), typeof(MilestoneRepository))]
     [InlineData(typeof(IAnalysisRepository), typeof(AnalysisRepository))]
+    [InlineData(typeof(ITrackingRepository), typeof(TrackingRepository))]
     [InlineData(typeof(IUnitOfWork), typeof(UnitOfWork))]
     [InlineData(typeof(INoteReadRepository), typeof(NoteReadRepository))]
     [InlineData(typeof(ICollectionRunRepository), typeof(CollectionRunRepository))]

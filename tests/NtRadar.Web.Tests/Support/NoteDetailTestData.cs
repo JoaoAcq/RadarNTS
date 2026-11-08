@@ -72,7 +72,8 @@ public static class NoteDetailTestData
         NoteAnalysisContent? content = null,
         bool withAnalysis = true,
         bool withContent = true,
-        Uri? pdfUrl = null)
+        Uri? pdfUrl = null,
+        PersonalTrackingDto? tracking = null)
     {
         Guid selectedId = isLatest ? LatestVersionId : OldVersionId;
         List<MilestoneDetailDto> selectedMilestones =
@@ -102,7 +103,7 @@ public static class NoteDetailTestData
                 selectedMilestones.FirstOrDefault(m => m.Type == MilestoneType.Homologation && m.IsEffective),
                 selectedMilestones.FirstOrDefault(m => m.Type == MilestoneType.Production && m.IsEffective),
                 null),
-            null,
+            tracking,
             new DateOnly(2026, 10, 8));
     }
 }

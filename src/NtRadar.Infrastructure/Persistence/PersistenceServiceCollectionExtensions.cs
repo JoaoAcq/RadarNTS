@@ -30,6 +30,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<INoteVersionRepository, NoteVersionRepository>();
         services.AddScoped<IMilestoneRepository, MilestoneRepository>();
         services.AddScoped<IAnalysisRepository, AnalysisRepository>();
+        services.AddScoped<ITrackingRepository, TrackingRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         // T-407: lado de leitura das telas (sem rastreamento) e execuções da coleta

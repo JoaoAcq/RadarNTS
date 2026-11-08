@@ -9,12 +9,13 @@
 
 @* Detalhe da Nota Técnica (T-404, FRONTEND-PLAN §4.3), com a tela de revisão de marcos da T-304.
    Página em SSR (sem circuito para ler): a aba (?aba=resumo|dev|docs) e a versão (?versao=) vêm da URL.
-   Interatividade só em duas ilhas pequenas (InteractiveServer), e só para quem está logado:
+   Interatividade só em ilhas pequenas (InteractiveServer), e só para quem está logado:
    - MilestonesSection: Corrigir / Promover e o diálogo;
-   - NoteReviewActions: Concluir revisão e Recolocar na fila.
-   Anônimo recebe os mesmos componentes renderizados estáticos, sem nenhum botão de edição.
+   - NoteReviewActions: Concluir revisão e Recolocar na fila;
+   - TrackingStatusPicker (T-501): "Meu acompanhamento" (só existe para quem está logado).
+   Anônimo recebe os componentes de marcos estáticos, sem nenhum botão de edição, e nenhum cartão de acompanhamento.
    Os serviços são resolvidos dentro do try (sem banco configurado a criação do DbContext lança e a página não pode dar 500).
-   Seguimento pessoal ("Meu acompanhamento") é da Fase 5 e fica de fora. *@
+   As anotações privadas são da T-502. *@
 
 @if (_failed)
 {
@@ -149,6 +150,14 @@ else
             }
             </SectionErrorBoundary>
         </div>
+
+        @if (_canEdit)
+        {
+            <SectionErrorBoundary>
+                <TrackingStatusPicker @rendermode="InteractiveMode" TechnicalNoteId="_detail.TechnicalNoteId"
+                                      Status="_detail.Tracking?.Status ?? TrackingStatus.NotStarted" />
+            </SectionErrorBoundary>
+        }
     </div>
 }
 
