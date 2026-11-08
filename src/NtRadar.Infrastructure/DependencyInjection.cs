@@ -5,6 +5,7 @@ using NtRadar.Infrastructure.Identity;
 using NtRadar.Infrastructure.Pdf;
 using NtRadar.Infrastructure.Persistence;
 using NtRadar.Infrastructure.Scrapers.Cte;
+using NtRadar.Infrastructure.Scrapers.Mdfe;
 using NtRadar.Infrastructure.Scrapers.Nfe;
 
 namespace NtRadar.Infrastructure;
@@ -23,6 +24,7 @@ public static class DependencyInjection
         // Scrapers: um por fonte, isolados entre si
         services.AddNfePortalScraper();
         services.AddCtePortalScraper(configuration);
+        services.AddMdfePortalScraper(configuration);
 
         // Download do PDF das Notas Técnicas (hash SHA-256 calculado na Application)
         services.AddPdfDownloader();

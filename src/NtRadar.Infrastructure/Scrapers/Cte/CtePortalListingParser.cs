@@ -45,12 +45,25 @@ public static partial class CtePortalListingParser
     [GeneratedRegex(@"CT-?e", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex CteTypeRegex();
 
+    [GeneratedRegex(@"MDF-?e", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex MdfeTypeRegex();
+
+    [GeneratedRegex(@"CT-?e|BP-?e", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex NotMdfeTypeRegex();
+
     [GeneratedRegex(@"BP-?e|MDF-?e", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex OtherTypeRegex();
 
     // Título da seção: só o ano (ex.: "2026")
     [GeneratedRegex(@"^\d{4}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex YearTitleRegex();
+
+    // Qual DF-e a leitura deve devolver: a página do CT-e também lista as NTs do MDF-e (ver MdfePortalListingParser)
+    internal enum DfeKind
+    {
+        Cte,
+        Mdfe,
+    }
 
     private enum EntryOutcome
     {
@@ -65,6 +78,11 @@ public static partial class CtePortalListingParser
     }
 
     public static CtePortalListing ParseListing(string? html, Uri baseUri, int minimumYear)
+    {
+        return ParseListing(html, baseUri, minimumYear, DfeKind.Cte);
+    }
+
+    internal static CtePortalListing ParseListing(string? html, Uri baseUri, int minimumYear, DfeKind kind)
     {
         ArgumentNullException.ThrowIfNull(baseUri);
 
@@ -99,7 +117,7 @@ public static partial class CtePortalListingParser
             }
 
             entryCount++;
-            var outcome = TryParseEntry(node, baseUri, out var publication);
+            var outcome = TryParseEntry(node, baseUri, kind, out var publication);
             if (outcome == EntryOutcome.Excluded)
             {
                 excluded++;
@@ -120,7 +138,7 @@ public static partial class CtePortalListingParser
 
         if (!foundYearSection && (hasContainer || nodes.Length > 0))
         {
-            throw new InvalidDataException("A página de Notas Técnicas do CT-e não contém seções por ano (layout alterado?).");
+            throw new InvalidDataException("A página de Notas Técnicas do CT-e/MDF-e não contém seções por ano (layout alterado?).");
         }
 
         return new CtePortalListing(hasContainer, entryCount, excluded, duplicates, skipped, publications);
@@ -140,7 +158,7 @@ public static partial class CtePortalListingParser
         }
     }
 
-    private static EntryOutcome TryParseEntry(IElement titleSpan, Uri baseUri, [NotNullWhen(true)] out CollectedPublication? publication)
+    private static EntryOutcome TryParseEntry(IElement titleSpan, Uri baseUri, DfeKind kind, [NotNullWhen(true)] out CollectedPublication? publication)
     {
         publication = null;
         var entryTitle = PortalHtml.Normalize(titleSpan.TextContent);
@@ -155,7 +173,8 @@ public static partial class CtePortalListingParser
                 return EntryOutcome.Skipped;
             }
 
-            if (!IsCte(match.Groups["pre"].Value, description))
+            var isJoint = match.Groups["joint"].Success || match.Groups["dfe"].Success;
+            if (!(kind == DfeKind.Cte ? IsCte(match.Groups["pre"].Value, description) : IsMdfe(match.Groups["pre"].Value, description, isJoint)))
             {
                 return EntryOutcome.Excluded;
             }
@@ -190,7 +209,6 @@ public static partial class CtePortalListingParser
                 return EntryOutcome.Skipped;
             }
 
-            var isJoint = match.Groups["joint"].Success || match.Groups["dfe"].Success;
             var number = (isJoint ? JointNotePrefix : string.Empty) + match.Groups["year"].Value + "." + match.Groups["seq"].Value;
 
             publication = new CollectedPublication(
@@ -198,7 +216,7 @@ public static partial class CtePortalListingParser
                 version,
                 publishedOn,
                 pdfUrl,
-                CategoryCode,
+                kind == DfeKind.Cte ? CategoryCode : Mdfe.MdfePortalListingParser.CategoryCode,
                 string.IsNullOrEmpty(description) ? entryTitle : description);
             return EntryOutcome.Parsed;
         }
@@ -227,5 +245,22 @@ public static partial class CtePortalListingParser
         }
 
         return !OtherTypeRegex().IsMatch(description);
+    }
+
+    // MDF-e é mais estrito que CT-e: o tipo no título manda; sem tipo, só a descrição classifica, e sem pista
+    // alguma a nota é descartada (a página é a do CT-e). Descrição que cita MDF-e e outro DF-e só vale para nota conjunta.
+    private static bool IsMdfe(string titleType, string description, bool isJoint)
+    {
+        if (MdfeTypeRegex().IsMatch(titleType))
+        {
+            return true;
+        }
+
+        if (NotMdfeTypeRegex().IsMatch(titleType))
+        {
+            return false;
+        }
+
+        return MdfeTypeRegex().IsMatch(description) && (isJoint || !NotMdfeTypeRegex().IsMatch(description));
     }
 }
