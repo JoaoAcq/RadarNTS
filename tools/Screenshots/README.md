@@ -5,12 +5,12 @@ It uses the locally installed Microsoft Edge (fallback: Chrome); it downloads no
 
 ## Usage
 1. Start the app: `ASPNETCORE_ENVIRONMENT=Development Collector__Enabled=false Analyzer__Enabled=false dotnet run --project src/NtRadar.Web --launch-profile http`
-2. `dotnet run --project tools/Screenshots -- http://localhost:5080 <email> <password> docs/screenshots [noteId] [page]`
+2. `dotnet run --project tools/Screenshots -- http://localhost:5080 <email> [password] docs/screenshots [noteId] [page]`
    (noteId: a note with analysis, e.g. "EX 2026.002 v1.01"; page: only one page, e.g. `detalhe`).
 
 ## Dev-only test account (local dev DB only)
 - E-mail: prints@exemplo.test
-- Senha: não versionada. Crie a conta pela página de cadastro com uma senha sua e passe-a como argumento.
+- Senha: não versionada. Crie a conta pela página de cadastro com uma senha sua e passe-a pela variável de ambiente `SCREENSHOTS_PASSWORD` (ou como 3º argumento).
 The tool logs in with it, or creates it via /Account/Register on first run.
 
 ## Capture mode (T-608)

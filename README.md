@@ -110,7 +110,7 @@ flowchart TB
 - **Marcos verificados:** a IA devolve cada data com o `sourceExcerpt`. Só vira marco o que tem o trecho encontrado no texto do PDF (tolerando hífen de quebra de linha e acentos); o resto fica em **"não verificados"** e a versão marca `RequiresMilestoneReview`. Marco errado pode ser corrigido ou promovido à mão.
 - **Endurecimento contra prompt injection:** o texto do PDF entra no prompt como dado não confiável, entre delimitadores; variantes de delimitador são neutralizadas (NFKC + regex) e título, número e versão são saneados. A saída é JSON validado antes de ir para o JSONB.
 - **Concorrência otimista:** `xmin` do PostgreSQL como token em `Analysis`, `NoteVersion` e `Milestone`; `DbUpdateConcurrencyException` vira `ConflictException`. Violação de unicidade (23505) também é traduzida.
-- **Isolamento por fonte:** um scraper por portal, sem dependência entre eles; HTML quebrado em um portal derruba só aquela fonte. Timeouts por fonte e por PDF.
+- **Isolamento por fonte:** um scraper por fonte, sem dependência entre eles (CT-e e MDF-e leem a mesma página de NTs do portal CT-e, cada um com sua própria classificação de tipo); HTML quebrado em um portal derruba só aquela fonte. Timeouts por fonte e por PDF.
 - **Análises resilientes:** até 3 tentativas, recuperação de análises presas em `InProgress`, limite de versões por execução (respeita a cota gratuita).
 - **Data Protection:** chaves persistidas em volume (`DataProtection:KeysPath`), para que recriar o container não invalide cookies de login; `Cookies:SecureAlways` atrás de proxy HTTPS.
 - **Limpeza de manutenção com travas:** comando que remove NTs não vigentes do banco, com `--dry-run`, limite por categoria, recusa de listagem vazia ou parcial e proteção de NTs com dados de usuários. Detalhes em [docs/MANUTENCAO.md](docs/MANUTENCAO.md).
@@ -199,11 +199,11 @@ dotnet test NtRadar.slnx
 |---|---|
 | `NtRadar.Domain.Tests` | 174 |
 | `NtRadar.Application.Tests` | 380 |
-| `NtRadar.Infrastructure.Tests` | 382 |
+| `NtRadar.Infrastructure.Tests` | 391 |
 | `NtRadar.Worker.Tests` | 41 |
 | `NtRadar.Worker.Host.Tests` | 6 |
-| `NtRadar.Web.Tests` (bUnit + `/health`) | 604 |
-| **Total** | **1587** |
+| `NtRadar.Web.Tests` (bUnit + `/health`) | 609 |
+| **Total** | **1601** |
 
 Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
@@ -213,7 +213,7 @@ Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
 ## Limitações conhecidas
 - **NFS-e Nacional não é coletada:** o portal não tem listagem com datas de publicação (links soltos em HTML livre, sem número e versão padronizados). Sem data estável um scraper seria frágil; fica pendente até o portal expor uma listagem.
-- **MDF-e** usa a página do CT-e como fonte (o portal próprio não traz datas e baixa por JavaScript); antes de 2024 há poucas NTs.
+- **MDF-e** usa a página do CT-e como fonte (o portal próprio não traz datas e baixa por JavaScript); antes de 2024 não há NTs na página.
 - **Busca** ignora maiúsculas, mas não acentos, e cobre só número e título (não o texto do resumo).
 - **Imagens Docker ainda não validadas:** os Dockerfiles e o Compose foram escritos, mas o build e a subida dos containers não foram exercitados.
 - **Remoto no GitHub não configurado:** o badge de CI é um placeholder.

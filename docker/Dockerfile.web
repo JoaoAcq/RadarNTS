@@ -20,7 +20,7 @@ WORKDIR /app
 # curl só para o HEALTHCHECK (a imagem base não traz); diretório das chaves do Data Protection com dono não-root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
-    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /keys \
     && chown $APP_UID:$APP_UID /keys
 

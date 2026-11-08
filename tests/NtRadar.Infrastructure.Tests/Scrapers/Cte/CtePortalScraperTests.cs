@@ -241,4 +241,22 @@ public sealed class CtePortalScraperTests
         using var configuredProvider = configured.BuildServiceProvider();
         Assert.Equal(2022, configuredProvider.GetRequiredService<IOptions<CtePortalOptions>>().Value.MinimumYear);
     }
+
+    [Fact]
+    public async Task CollectForMaintenanceAsync_Ambiguous_CountsAsSkippedButCollectKeepsIt()
+    {
+        var logger = new FakeLogger();
+        var html = Listing(
+            Entry("Nota Técnica CT-e 2026.004 v.1.00 - Publicada em 01/10/2026"),
+            Entry("Nota Técnica 2026.005 v.1.00 - Publicada em 01/10/2026", "Sem tipo"));
+        var scraper = CreateScraper(new FakeHandler(_ => Utf8(html)), logger);
+
+        var maintenance = await scraper.CollectForMaintenanceAsync(CancellationToken.None);
+        var normal = await scraper.CollectAsync(CancellationToken.None);
+
+        Assert.Equal(2, maintenance.Publications.Count);
+        Assert.Equal(1, maintenance.SkippedCount);
+        Assert.Equal(2, normal.Count);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("2026.005"));
+    }
 }

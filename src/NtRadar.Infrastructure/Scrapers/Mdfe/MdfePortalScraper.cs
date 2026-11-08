@@ -9,10 +9,10 @@ namespace NtRadar.Infrastructure.Scrapers.Mdfe;
 // Isolado das demais fontes; falhas (HTTP ou página sem a listagem) são sinalizadas por exceção.
 public sealed class MdfePortalScraper(HttpClient httpClient, IOptions<MdfePortalOptions> options, ILogger<MdfePortalScraper> logger) : INoteSourceScraper
 {
-    public static readonly Uri BaseUri = Cte.CtePortalScraper.BaseUri;
+    public static readonly Uri BaseUri = DfeSharedPortal.BaseUri;
 
     // Mesma página do CT-e: é a única listagem estática com data de publicação das NTs do MDF-e
-    public static readonly Uri ListingUrl = Cte.CtePortalScraper.ListingUrl;
+    public static readonly Uri ListingUrl = DfeSharedPortal.ListingUrl;
 
     public string SourceName => "mdfe-portal";
 
@@ -40,12 +40,17 @@ public sealed class MdfePortalScraper(HttpClient httpClient, IOptions<MdfePortal
     }
 
     // Para a limpeza do banco: CT-e/BP-e (excluídos de propósito) e duplicatas não contam como descartados
-    public Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
+    public async Task<ListingCollection> CollectForMaintenanceAsync(CancellationToken cancellationToken)
     {
-        return FetchListingAsync(cancellationToken);
+        var collection = await FetchListingAsync(cancellationToken);
+
+        // Itens sem pista de tipo podem ser deste DF-e: a listagem é parcial, então a limpeza deve pular a categoria
+        return collection.AmbiguousCount > 0
+            ? new ListingCollection(collection.Publications, collection.EntryCount, collection.SkippedCount + collection.AmbiguousCount)
+            : new ListingCollection(collection.Publications, collection.EntryCount, collection.SkippedCount);
     }
 
-    private async Task<ListingCollection> FetchListingAsync(CancellationToken cancellationToken)
+    private async Task<DfeListing> FetchListingAsync(CancellationToken cancellationToken)
     {
         using var response = await httpClient.GetAsync(ListingUrl, cancellationToken);
         response.EnsureSuccessStatusCode();
@@ -53,7 +58,11 @@ public sealed class MdfePortalScraper(HttpClient httpClient, IOptions<MdfePortal
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
         var html = PortalHtml.Decode(bytes, response.Content.Headers.ContentType?.CharSet);
 
-        var listing = MdfePortalListingParser.ParseListing(html, BaseUri, options.Value.MinimumYear);
+        var listing = MdfePortalListingParser.ParseListing(
+            html,
+            BaseUri,
+            options.Value.MinimumYear,
+            title => logger.LogWarning("Scraper {SourceName}: item sem indicação de tipo (CT-e/MDF-e/BP-e) no título nem na descrição: {Title}.", SourceName, title));
         if (!listing.HasListingContainer && listing.EntryCount == 0)
         {
             throw new InvalidDataException($"A página de {ListingUrl} não contém a listagem de Notas Técnicas esperada.");
@@ -65,6 +74,6 @@ public sealed class MdfePortalScraper(HttpClient httpClient, IOptions<MdfePortal
             throw new InvalidDataException($"Nenhum dos {listing.SkippedCount} itens candidatos da listagem de {ListingUrl} pôde ser interpretado.");
         }
 
-        return new ListingCollection(listing.Publications, listing.EntryCount, listing.SkippedCount);
+        return listing;
     }
 }

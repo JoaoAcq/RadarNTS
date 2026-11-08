@@ -30,7 +30,7 @@ services:
       Database__MigrateOnStartup: "true"
       DataProtection__KeysPath: /keys
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       # Chaves do Data Protection: sem volume, cada recriação do container invalida os cookies de login
       - dpkeys:/keys
@@ -44,6 +44,9 @@ services:
       dockerfile: docker/Dockerfile.worker
     restart: unless-stopped
     env_file: .env
+    environment:
+      # O worker não tem o volume das chaves: ignora qualquer DataProtection__KeysPath vindo do .env
+      DataProtection__KeysPath: ""
     depends_on:
       postgres:
         condition: service_healthy

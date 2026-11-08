@@ -29,7 +29,8 @@ public sealed class MdfePortalListingParserTests
         var listing = MdfePortalListingParser.ParseListing(LoadFixture(), BaseUri, 2024);
 
         Assert.True(listing.HasListingContainer);
-        Assert.Equal((61, 57, 0, 0), (listing.EntryCount, listing.ExcludedByTypeCount, listing.DuplicateCount, listing.SkippedCount));
+        Assert.Equal(1, listing.AmbiguousCount);
+        Assert.Equal((61, 56, 0, 0), (listing.EntryCount, listing.ExcludedByTypeCount, listing.DuplicateCount, listing.SkippedCount));
         Assert.Equal(4, listing.Publications.Count);
         Assert.All(listing.Publications, p => Assert.Equal("MDFE", p.CategoryCode));
     }
@@ -91,12 +92,12 @@ public sealed class MdfePortalListingParserTests
     }
 
     [Fact]
-    public void ParseListing_TypelessTitleWithoutAnyHint_IsExcluded()
+    public void ParseListing_TypelessTitleWithoutAnyHint_IsAmbiguous()
     {
         var listing = MdfePortalListingParser.ParseListing(Page("2026", Entry("Nota Técnica 2026.009_v1.00 - Publicada em 01/10/2026", "Atualizações gerais")), BaseUri, 2024);
 
         Assert.Empty(listing.Publications);
-        Assert.Equal(1, listing.ExcludedByTypeCount);
+        Assert.Equal((0, 1), (listing.ExcludedByTypeCount, listing.AmbiguousCount));
     }
 
     [Fact]
@@ -130,5 +131,27 @@ public sealed class MdfePortalListingParserTests
         Assert.False(empty.HasListingContainer);
 
         Assert.Throws<InvalidDataException>(() => MdfePortalListingParser.ParseListing("<html><body><div class=\"indentacaoConteudo\">sem anos</div></body></html>", BaseUri, 2024));
+    }
+
+    [Fact]
+    public void ParseListing_CaracteresInDescription_IsNotCte()
+    {
+        var html = Page("2026", Entry("Nota Técnica 2026.010 v.1.00 - Publicada em 01/10/2026", "Limite de caracteres do MDF-e"));
+
+        var listing = MdfePortalListingParser.ParseListing(html, BaseUri, 2024);
+
+        Assert.Single(listing.Publications);
+        Assert.Equal(0, listing.ExcludedByTypeCount);
+    }
+
+    [Fact]
+    public void ParseListing_NoTypeClue_IsAmbiguousAndNotCollected()
+    {
+        var html = Page("2026", Entry("Nota Técnica 2026.011 v.1.00 - Publicada em 01/10/2026", "Ajuste de caracteres"));
+
+        var listing = MdfePortalListingParser.ParseListing(html, BaseUri, 2024);
+
+        Assert.Equal((1, 0, 1), (listing.AmbiguousCount, listing.ExcludedByTypeCount, listing.EntryCount));
+        Assert.Empty(listing.Publications);
     }
 }

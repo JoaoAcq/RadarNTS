@@ -244,4 +244,19 @@ public sealed class MdfePortalScraperTests
         using var configuredProvider = configured.BuildServiceProvider();
         Assert.Equal(2022, configuredProvider.GetRequiredService<IOptions<MdfePortalOptions>>().Value.MinimumYear);
     }
+
+    [Fact]
+    public async Task CollectForMaintenanceAsync_Ambiguous_CountsAsSkippedAndIsLogged()
+    {
+        var logger = new FakeLogger();
+        var scraper = CreateScraper(new FakeHandler(_ => Utf8(Listing(
+            Entry("Nota Técnica MDF-e 2026.004 v.1.00 - Publicada em 01/10/2026"),
+            Entry("Nota Técnica 2026.005 v.1.00 - Publicada em 01/10/2026", "Sem tipo")))), logger);
+
+        var result = await scraper.CollectForMaintenanceAsync(CancellationToken.None);
+
+        Assert.Single(result.Publications);
+        Assert.Equal(1, result.SkippedCount);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("2026.005"));
+    }
 }

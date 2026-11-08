@@ -66,4 +66,14 @@ public sealed class DataProtectionRegistrationTests : IDisposable
 
         Assert.Null(provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void KeysPath_WhenEmpty_DoesNotConfigureARepository(string keysPath)
+    {
+        using ServiceProvider provider = Build(new() { ["DataProtection:KeysPath"] = keysPath });
+
+        Assert.Null(provider.GetRequiredService<IOptions<KeyManagementOptions>>().Value.XmlRepository);
+    }
 }

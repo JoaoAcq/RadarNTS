@@ -9,7 +9,10 @@ args = args.Where(a => a is not "--full-page" and not "--viewport-only").ToArray
 
 string baseUrl = args.Length > 0 ? args[0] : "http://localhost:5080";
 string email = args.Length > 1 ? args[1] : "prints@exemplo.test";
-string password = args.Length > 2 ? args[2] : throw new ArgumentException("senha obrigatória");
+// Senha: variável de ambiente SCREENSHOTS_PASSWORD (preferida, não fica no histórico do shell); argumento como alternativa
+string password = Environment.GetEnvironmentVariable("SCREENSHOTS_PASSWORD") is { Length: > 0 } fromEnv
+    ? fromEnv
+    : args.Length > 2 ? args[2] : throw new ArgumentException("senha obrigatória: defina SCREENSHOTS_PASSWORD (ou passe como 3º argumento)");
 string outDir = args.Length > 3 ? args[3] : Path.Combine("docs", "screenshots");
 string? noteId = args.Length > 4 ? args[4] : null;
 string? only = args.Length > 5 ? args[5] : null; // opcional: gera só esta página (ex.: detalhe)
@@ -18,7 +21,7 @@ Directory.CreateDirectory(outDir);
 using var pw = await Playwright.CreateAsync();
 IBrowser browser;
 try { browser = await pw.Chromium.LaunchAsync(new() { Channel = "msedge", Headless = true }); }
-catch { browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true }); }
+catch (PlaywrightException) { browser = await pw.Chromium.LaunchAsync(new() { Channel = "chrome", Headless = true }); }
 
 // Sessão autenticada (cria a conta se ainda não existir).
 var authCtx = await browser.NewContextAsync();

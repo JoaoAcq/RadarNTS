@@ -1,4 +1,5 @@
 using NtRadar.Application.Features.Collection;
+using NtRadar.Infrastructure.Scrapers.Common;
 using NtRadar.Infrastructure.Scrapers.Cte;
 
 namespace NtRadar.Infrastructure.Tests.Scrapers.Cte;
@@ -29,7 +30,7 @@ public sealed class CtePortalListingParserTests
         return "<html><body><div class=\"indentacaoConteudo\">" + string.Concat(sections) + "</div></body></html>";
     }
 
-    private static CtePortalListing ParseOne(string title, string description = "Nota técnica de adequação dos leiautes do CT-e", int minimumYear = 2024)
+    private static DfeListing ParseOne(string title, string description = "Nota técnica de adequação dos leiautes do CT-e", int minimumYear = 2024)
     {
         return CtePortalListingParser.ParseListing(Page(Section("2026", Entry(title, description))), BaseUri, minimumYear);
     }
@@ -231,5 +232,34 @@ public sealed class CtePortalListingParserTests
     public void ParseListing_NullBaseUri_Throws()
     {
         Assert.Throws<ArgumentNullException>(() => CtePortalListingParser.ParseListing("<p/>", null!, 2024));
+    }
+
+    [Fact]
+    public void ParseListing_TypeInsideWord_IsNotMistakenForCte()
+    {
+        // "caracteres" contém "cte" mas não é o tipo: sem pista real, é ambígua (assume CT-e), não MDF-e
+        var listing = ParseOne("Nota Técnica 2026.007 v.1.00 - Publicada em 01/10/2026", "Ajuste no limite de caracteres do campo");
+
+        Assert.Equal(1, listing.AmbiguousCount);
+        Assert.Single(listing.Publications);
+        Assert.Equal(0, listing.ExcludedByTypeCount);
+    }
+
+    [Fact]
+    public void ParseListing_MdfeDescriptionWithCaracteres_IsExcluded()
+    {
+        var listing = ParseOne("Nota Técnica 2026.008 v.1.00 - Publicada em 01/10/2026", "Limite de caracteres no MDF-e");
+
+        Assert.Equal((1, 0), (listing.ExcludedByTypeCount, listing.AmbiguousCount));
+        Assert.Empty(listing.Publications);
+    }
+
+    [Fact]
+    public void ParseListing_NoTypeClue_IsAmbiguousButKeptAsCte()
+    {
+        var listing = ParseOne("Nota Técnica 2026.009 v.1.00 - Publicada em 01/10/2026", "Atualização de regras");
+
+        Assert.Equal(1, listing.AmbiguousCount);
+        Assert.Equal("CTE", Assert.Single(listing.Publications).CategoryCode);
     }
 }

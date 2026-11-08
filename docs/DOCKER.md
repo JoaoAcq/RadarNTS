@@ -12,7 +12,7 @@ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
-Acesse `http://localhost:8080` (verificação: `http://localhost:8080/health` responde 200).
+A porta é publicada só no loopback (`127.0.0.1:8080`). Acesse `http://localhost:8080` (verificação: `http://localhost:8080/health` responde 200).
 
 O que acontece na subida:
 
@@ -32,16 +32,31 @@ Para parar: `docker compose down` (mantém os volumes). `docker compose down -v`
 | `Collector__Interval`, `Collector__FullSweepInterval`, `Collector__InitialDelay` | periodicidade da coleta (D-07) |
 | `NoteAnalyzer__Provider`, `NoteAnalyzer__ApiKey`, `Analyzer__Enabled` | análise por IA (sem chave a análise não roda) |
 | `Cookies__SecureAlways` | `true` só atrás de proxy HTTPS (cookies sempre `Secure`) |
-| `DataProtection__KeysPath` | diretório das chaves do Data Protection (volume `dpkeys`) |
+| `ASPNETCORE_FORWARDEDHEADERS_ENABLED` | `true` atrás de proxy reverso (ver [HTTPS e proxy](#https-e-proxy-reverso)) |
 
 Observações:
 
 - O `.env` nunca é versionado; evite `$` nos valores (o Compose o interpreta).
 - `Cookies__SecureAlways=true` com acesso direto por `http://localhost:8080` quebra o login (o navegador não devolve
   cookie `Secure` em http). Use `true` apenas com um proxy reverso terminando o HTTPS na frente da Web.
+- `DataProtection__KeysPath` não vai no `.env`: é definido no serviço `web` (e na imagem) e o `worker` o limpa de
+  propósito (não monta o volume das chaves).
 - As chaves do Data Protection ficam no volume `dpkeys` (`/keys` na Web). Sem o volume, recriar o container invalida
   os cookies de login e tokens do Identity.
 - Os dados do PostgreSQL ficam no volume `pgdata` (`/var/lib/postgresql`, layout do postgres:18).
+
+## HTTPS e proxy reverso
+
+O Compose publica a Web só em `127.0.0.1:8080`. Para expor na rede/Internet, coloque um proxy reverso que termine o
+HTTPS (Caddy, Nginx, Traefik...) na frente e encaminhe para `127.0.0.1:8080` (ou mude o mapeamento de porta
+conscientemente). Com o proxy:
+
+1. `Cookies__SecureAlways=true` no `.env` (cookies de login e antiforgery sempre `Secure`).
+2. `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` no `.env`: variável embutida do ASP.NET Core que habilita
+   `X-Forwarded-For` e `X-Forwarded-Proto` com a lista de redes/proxies conhecidos **limpa** (aceita o cabeçalho de
+   qualquer origem). Implicação de segurança: a Web só pode ser alcançável pelo proxy (por isso o bind em loopback);
+   se ficar acessível direto, qualquer cliente falsifica IP e esquema. Sem isso a Web não sabe que o acesso original
+   foi HTTPS.
 
 ## Logs
 
@@ -65,7 +80,9 @@ docker compose run --rm --no-deps web --maintenance:cleanup-non-current-notes --
 docker compose run --rm --no-deps web --maintenance:cleanup-non-current-notes
 ```
 
-Rode sempre o `--dry-run` primeiro. As opções `--max-deletions N` e `--force` funcionam do mesmo jeito.
+Rode sempre o `--dry-run` primeiro. Atenção: `docker compose run ... web --maintenance...` também aplica as migrations
+(o serviço `web` tem `Database__MigrateOnStartup=true`); para evitar, acrescente `-e Database__MigrateOnStartup=false`.
+Só o serviço `web` migra; o `worker` nunca migra. As opções `--max-deletions N` e `--force` funcionam do mesmo jeito.
 
 ## Imagens
 
