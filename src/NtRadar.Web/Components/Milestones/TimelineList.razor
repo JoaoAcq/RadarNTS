@@ -1,0 +1,55 @@
+@using NtRadar.Application.Features.Timeline
+@* Linha do tempo do Cronograma: marcos agrupados por mês (a ordem vem da consulta), cada um com coluna de data,
+   selo do tipo, contagem regressiva e link para a NT de origem. Marcos passados ficam esmaecidos e o de hoje se destaca. *@
+
+<div class="timeline">
+    @foreach (IGrouping<(int Year, int Month), TimelineItemDto> group in Groups)
+    {
+        string headingId = $"timeline-{group.Key.Year}-{group.Key.Month:00}";
+        <section class="timeline__group" aria-labelledby="@headingId">
+            <h2 class="timeline__month" id="@headingId">@MonthNames[group.Key.Month - 1] @group.Key.Year</h2>
+            <ol class="timeline__list">
+                @foreach (TimelineItemDto item in group)
+                {
+                    DisplayLabel type = DisplayLabels.For(item.Type);
+                    CountdownInfo countdown = Countdown.FromDays(item.DaysUntil);
+                    string state = item.DaysUntil < 0 ? "past" : item.DaysUntil == 0 ? "today" : "future";
+                    <li class="@($"timeline__item timeline__item--{state}")">
+                        <time class="timeline__date tabular-nums" datetime="@DateFormat.Iso(item.Date)">
+                            <span class="timeline__day">@item.Date.Day.ToString("00")</span>
+                            <span class="timeline__mon">@MonthAbbreviations[item.Date.Month - 1]</span>
+                            <span class="timeline__year">@item.Date.Year</span>
+                        </time>
+                        <span class="timeline__dot" aria-hidden="true"></span>
+                        <article class="timeline__card">
+                            <div class="timeline__badges">
+                                <Badge class="timeline__type" Label="@type" />
+                                <Badge class="timeline__countdown" Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+                            </div>
+                            <a class="timeline__link" href="/notas/@item.TechnicalNoteId">
+                                @DisplayLabels.Category(item.Category.Code) · Nota Técnica @item.NoteNumber@(string.IsNullOrWhiteSpace(item.Version) ? "" : $" v{item.Version}")
+                            </a>
+                            <p class="timeline__description">@item.Description</p>
+                            <p class="timeline__note-title">@item.NoteTitle</p>
+                        </article>
+                    </li>
+                }
+            </ol>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly string[] MonthNames =
+        ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+    private static readonly string[] MonthAbbreviations =
+        ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<TimelineItemDto> Items { get; set; } = [];
+
+    // Grupos consecutivos por mês: preserva a ordem da consulta (crescente ou, nos ocorridos, decrescente)
+    private IEnumerable<IGrouping<(int Year, int Month), TimelineItemDto>> Groups =>
+        Items.GroupBy(item => (item.Date.Year, item.Date.Month));
+}

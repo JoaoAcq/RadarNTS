@@ -71,7 +71,7 @@ else
         <KpiCard Label="Análises concluídas" Value="@Format(kpis.CompletedAnalyses)" Hint="Resumo e marcos prontos"
                  Icon="circle-check" Href="/notas" />
         <KpiCard class="radar__kpi--deadlines" Label="Prazos em 30 dias" Value="@Format(kpis.MilestonesNext30Days)"
-                 Hint="Marcos que vencem em breve" Icon="clock" Href="/cronograma?periodo=proximos" />
+                 Hint="Marcos que vencem em breve" Icon="clock" Href="/cronograma?periodo=30dias" />
         <KpiCard Label="Categorias cobertas" Value="@Format(kpis.CategoriesCovered)" Hint="@($"de {kpis.TotalCategories} categorias")"
                  Icon="layout-dashboard" Variant="KpiVariant.Dark" Href="/notas" />
     </section>

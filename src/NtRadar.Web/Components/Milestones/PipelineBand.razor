@@ -1,0 +1,40 @@
+@using NtRadar.Domain.Enums
+@* Faixa do pipeline de implementação: Desenvolvimento -> Homologação -> Produção -> Obrigatoriedade.
+   Desenvolvimento é a etapa interna da equipe (não há marco dela); as três seguintes são links que filtram o
+   Cronograma por tipo de marco (clicar na etapa já selecionada tira o filtro). Sem JS: tudo por URL. *@
+
+<nav class="pipeline" aria-label="Etapas do pipeline de implementação">
+    <ol class="pipeline__steps">
+        <li class="pipeline__step pipeline__step--dev">
+            <span class="pipeline__chip pipeline__chip--static">
+                <Icon Name="code" Size="18" />
+                <span class="pipeline__label">Desenvolvimento</span>
+            </span>
+        </li>
+        @foreach (MilestoneType type in Types)
+        {
+            DisplayLabel label = DisplayLabels.For(type);
+            bool selected = Filters.Type == type;
+            <li class="pipeline__step">
+                <span class="pipeline__arrow" aria-hidden="true"><Icon Name="chevron-right" Size="16" /></span>
+                <a class="@($"pipeline__chip pipeline__chip--{type.ToString().ToLowerInvariant()}{(selected ? " is-selected" : "")}")"
+                   href="@UrlFor(selected ? null : type)"
+                   aria-current="@(selected ? "true" : null)"
+                   title="@(selected ? "Tirar o filtro por esta etapa" : $"Filtrar por {label.Text}")">
+                    <Icon Name="@label.Icon" Size="18" />
+                    <span class="pipeline__label">@label.Text</span>
+                </a>
+            </li>
+        }
+    </ol>
+</nav>
+
+@code {
+    private static readonly MilestoneType[] Types =
+        [MilestoneType.Homologation, MilestoneType.Production, MilestoneType.Mandatory];
+
+    private string UrlFor(MilestoneType? type) => (Filters with { Type = type }).ToUrl();
+
+    [Parameter, EditorRequired]
+    public TimelineFilters Filters { get; set; } = TimelineFilters.Default;
+}

@@ -87,7 +87,6 @@ public class LayoutShellTests(RadarWebApplicationFactory factory) : IClassFixtur
 
     [Theory]
     [InlineData("/notas", "Notas Técnicas")]
-    [InlineData("/cronograma", "Cronograma")]
     public async Task PlaceholderPages_ShowHeaderAndEmptyState(string path, string title)
     {
         HttpClient client = factory.CreateClient();

@@ -1,10 +1,215 @@
 @page "/cronograma"
+@attribute [StreamRendering]
+@using System.Globalization
+@using NtRadar.Application.Features.Timeline
+@using NtRadar.Application.Interfaces
+@using NtRadar.Domain.Enums
+@using NtRadar.Web.Components.Milestones
+@inject IServiceProvider Services
+@inject ILogger<Timeline> Logger
 
-@* Provisória (T-401): a linha do tempo com marcos e contagem regressiva é a T-405 *@
+@* Cronograma (T-405, FRONTEND-PLAN §4.4): pipeline, KPIs clicáveis, filtros e linha do tempo por mês.
+   Todo o estado fica na URL (?categoria=&tipo=&periodo=), sem JS: KPIs, etapas do pipeline e "mostrar todas" são
+   links, e os filtros são um formulário GET. Sem categoria na URL, a consulta usa as categorias do Perfil (logado).
+   Renderização por streaming: cabeçalho, pipeline e filtros saem primeiro; KPIs e linha do tempo entram quando a
+   consulta termina. O serviço é resolvido dentro do try (sem banco o DbContext lança) e o erro real vai só para o log. *@
 
-<PageTitle>Cronograma · RadarNTS</PageTitle>
+<PageTitle>Cronograma fiscal · RadarNTS</PageTitle>
 
-<PageHeader Eyebrow="Portal" Title="Cronograma" Subtitle="Homologação, produção e obrigatoriedade num só lugar." />
+<PageHeader Eyebrow="Central de implementação" Title="Cronograma fiscal"
+            Subtitle="Homologação, produção e obrigatoriedade das Notas Técnicas num só lugar.">
+    <Actions>
+        <Button Href="/perfil" Icon="sliders-horizontal" Variant="ButtonVariant.Secondary" Size="ButtonSize.Lg" Block="true">Personalizar categorias</Button>
+    </Actions>
+</PageHeader>
 
-<EmptyState Icon="calendar" Title="Página em construção"
-            Description="O cronograma unificado dos marcos chega em breve." />
+<PipelineBand Filters="_filters" />
+
+@if (_timeline is not null)
+{
+    TimelineKpisDto kpis = _timeline.Kpis;
+    <section class="timeline-page__kpis" aria-label="Indicadores do cronograma">
+        <KpiCard Label="Marcos encontrados" Value="@Format(kpis.Found)" Hint="Ver todos os períodos" Icon="calendar"
+                 Href="@PeriodUrl(TimelinePeriod.All)" aria-current="@Current(TimelinePeriod.All)" />
+        <KpiCard class="timeline-page__kpi--soon" Label="Próximos 30 dias" Value="@Format(kpis.Next30Days)" Hint="Prazos que vencem em breve"
+                 Icon="clock" Href="@PeriodUrl(TimelinePeriod.Next30Days)" aria-current="@Current(TimelinePeriod.Next30Days)" />
+        <KpiCard Label="Datas futuras" Value="@Format(kpis.Upcoming)" Hint="De hoje em diante" Icon="rocket"
+                 Href="@PeriodUrl(TimelinePeriod.Upcoming)" aria-current="@Current(TimelinePeriod.Upcoming)" />
+        <KpiCard class="timeline-page__kpi--past" Label="Já ocorridos" Value="@Format(kpis.Past)" Hint="Antes de hoje" Icon="circle-check"
+                 Href="@PeriodUrl(TimelinePeriod.Past)" aria-current="@Current(TimelinePeriod.Past)" />
+    </section>
+}
+else if (!_failed)
+{
+    <section class="timeline-page__kpis" aria-label="Indicadores do cronograma" aria-busy="true">
+        @for (int index = 0; index < 4; index++)
+        {
+            <Skeleton Variant="SkeletonVariant.Block" Height="7.5rem" />
+        }
+    </section>
+}
+
+<form class="timeline-page__filters" method="get" action="/cronograma" aria-label="Filtros do cronograma">
+    <label class="timeline-page__field">
+        <span>Categoria</span>
+        <select name="categoria">
+            <option value="" selected="@(_filters.CategoryValue == "")">@(_signedIn ? "Minhas categorias" : "Todas as categorias")</option>
+            @if (_signedIn)
+            {
+                <option value="todas" selected="@_filters.AllCategories">Todas as categorias</option>
+            }
+            @foreach (CategoryLabel category in DisplayLabels.Categories)
+            {
+                <option value="@category.Code" selected="@(_filters.Category == category.Code)">@category.Text</option>
+            }
+        </select>
+    </label>
+    <label class="timeline-page__field">
+        <span>Tipo de marco</span>
+        <select name="tipo">
+            <option value="" selected="@(_filters.Type is null)">Todos os tipos</option>
+            @foreach (MilestoneType type in MilestoneTypes)
+            {
+                <option value="@TimelineFilters.TypeToQuery(type)" selected="@(_filters.Type == type)">@DisplayLabels.For(type).Text</option>
+            }
+        </select>
+    </label>
+    <label class="timeline-page__field">
+        <span>Período</span>
+        <select name="periodo">
+            @foreach ((TimelinePeriod period, string label) in Periods)
+            {
+                <option value="@TimelineFilters.PeriodToQuery(period)" selected="@(_filters.Period == period)">@label</option>
+            }
+        </select>
+    </label>
+    <Button Type="submit" Icon="search">Aplicar filtros</Button>
+</form>
+
+@if (_failed)
+{
+    <div class="timeline-page__error" role="alert">
+        <span class="timeline-page__error-icon"><Icon Name="triangle-alert" Size="24" /></span>
+        <div>
+            <p class="timeline-page__error-title">Não foi possível carregar o Cronograma agora.</p>
+            <p class="timeline-page__error-text">Os dados não responderam. Tente novamente em instantes; se continuar, a próxima coleta pode normalizar.</p>
+            <Button Href="@_filters.ToUrl()" Variant="ButtonVariant.Secondary" Icon="arrow-right">Tentar novamente</Button>
+        </div>
+    </div>
+}
+else if (_timeline is null)
+{
+    <section aria-label="Linha do tempo" aria-busy="true">
+        <Skeleton Variant="SkeletonVariant.Block" Height="8rem" />
+        <Skeleton Variant="SkeletonVariant.Block" Height="8rem" />
+    </section>
+}
+else
+{
+    @if (_timeline.UsesPreferredCategories)
+    {
+        <p class="timeline-page__profile-note" role="status">
+            Mostrando suas categorias (@string.Join(", ", _timeline.CategoryCodes.Select(DisplayLabels.Category))).
+            <a href="@AllCategoriesUrl()">Mostrar todas</a>
+            <span aria-hidden="true">·</span>
+            <a href="/perfil">Personalizar</a>
+        </p>
+    }
+
+    @if (_timeline.Items.Count == 0)
+    {
+        <EmptyState Icon="calendar" Title="Nenhum marco encontrado" Description="@EmptyDescription">
+            <Action>
+                @if (_filters.Period != TimelinePeriod.All)
+                {
+                    <Button Href="@PeriodUrl(TimelinePeriod.All)" Variant="ButtonVariant.Secondary" Icon="arrow-right">Ver todos os períodos</Button>
+                }
+                else
+                {
+                    <Button Href="/cronograma" Variant="ButtonVariant.Secondary" Icon="arrow-left">Limpar filtros</Button>
+                }
+            </Action>
+        </EmptyState>
+    }
+    else
+    {
+        <TimelineList Items="_timeline.Items" />
+    }
+}
+
+@code {
+    private static readonly MilestoneType[] MilestoneTypes =
+        [MilestoneType.Homologation, MilestoneType.Production, MilestoneType.Mandatory];
+
+    private static readonly (TimelinePeriod Period, string Label)[] Periods =
+    [
+        (TimelinePeriod.Upcoming, "Próximos"),
+        (TimelinePeriod.Next30Days, "Próximos 30 dias"),
+        (TimelinePeriod.Past, "Ocorridos"),
+        (TimelinePeriod.All, "Todos")
+    ];
+
+    private TimelineFilters _filters = TimelineFilters.Default;
+    private TimelineDto? _timeline;
+    private bool _failed;
+    private bool _signedIn;
+
+    [SupplyParameterFromQuery(Name = "categoria")]
+    public string? CategoryQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tipo")]
+    public string? TypeQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "periodo")]
+    public string? PeriodQuery { get; set; }
+
+    private string EmptyDescription => _filters.Period switch
+    {
+        TimelinePeriod.Past => "Ainda não há marcos que já tenham ocorrido para estes filtros.",
+        TimelinePeriod.All => "Nenhum marco vigente para estes filtros. Quando as análises das Notas Técnicas terminarem, as datas aparecem aqui.",
+        _ => "Não há marcos futuros para estes filtros. Veja todos os períodos ou ajuste a categoria e o tipo."
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _filters = TimelineFilters.Parse(CategoryQuery, TypeQuery, PeriodQuery);
+        _timeline = null;
+        _failed = false;
+        _signedIn = false;
+
+        try
+        {
+            // Resolvido aqui dentro: sem banco configurado a criação do DbContext lança, e isso precisa cair no catch
+            ITimelineQueryService query = Services.GetRequiredService<ITimelineQueryService>();
+            Guid? userId = Services.GetRequiredService<ICurrentUser>().UserId;
+            _signedIn = userId is not null;
+
+            _timeline = await query.GetTimelineAsync(new TimelineQuery
+            {
+                CategoryCodes = _filters.Category is null ? null : [_filters.Category],
+                IncludeAllCategories = _filters.AllCategories,
+                Type = _filters.Type,
+                Period = _filters.Period,
+                UserId = userId
+            });
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O usuário vê só o aviso amigável; o motivo real fica no log
+            Logger.LogError(exception, "Falha ao carregar o Cronograma.");
+            _failed = true;
+        }
+    }
+
+    // Link de um KPI: troca só o período e mantém categoria e tipo
+    private string PeriodUrl(TimelinePeriod period) => (_filters with { Period = period }).ToUrl();
+
+    // "Mostrar todas": ignora as categorias do Perfil e mantém tipo e período
+    private string AllCategoriesUrl() => (_filters with { Category = null, AllCategories = true }).ToUrl();
+
+    private string? Current(TimelinePeriod period) => _filters.Period == period ? "true" : null;
+
+    // Milhar com ponto (pt-BR), sem depender da cultura nem do ICU do servidor
+    private static string Format(int value) =>
+        value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.');
+}
