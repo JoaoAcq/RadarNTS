@@ -278,16 +278,25 @@ public class NoteListPageTests : BunitContext
     [Fact]
     public void Loading_ShowsSkeletonsUntilTheQueryCompletes()
     {
-        var gate = new TaskCompletionSource<PagedResult<TechnicalNoteListItemDto>>();
+        // Continuações assíncronas: o SetResult não executa o render dentro da thread do teste.
+        var gate = new TaskCompletionSource<PagedResult<TechnicalNoteListItemDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var service = new FakeTechnicalNoteQueryService((TechnicalNoteDetailDto?)null) { SearchHandler = _ => gate.Task };
 
         IRenderedComponent<NoteList> cut = RenderPage(service);
 
-        Assert.NotEmpty(cut.FindAll("[aria-busy='true'] .skeleton"));
-        Assert.Empty(cut.FindAll(".note-row"));
+        // Espera o estado de render específico em vez de depender de tempo.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.NotEmpty(cut.FindAll("[aria-busy='true'] .skeleton"));
+            Assert.Empty(cut.FindAll(".note-row"));
+        });
 
         gate.SetResult(Page(TwoNotes()));
-        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll(".note-row").Count));
-        Assert.Empty(cut.FindAll("[aria-busy='true']"));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal(2, cut.FindAll(".note-row").Count);
+            Assert.Empty(cut.FindAll("[aria-busy='true']"));
+            Assert.Empty(cut.FindAll(".skeleton"));
+        });
     }
 }
