@@ -143,4 +143,16 @@ public class NoteCardTests : BunitContext
         Assert.Empty(cut.FindAll(".note-card__deadline"));
         Assert.Equal("Sem prazos futuros", cut.Find(".note-card__no-deadline").TextContent.Trim());
     }
+
+    [Fact]
+    public void Tracking_ShownOnlyWhenRequested()
+    {
+        TechnicalNoteListItemDto note = RadarTestData.Note() with { TrackingStatus = TrackingStatus.InProgress };
+
+        IRenderedComponent<NoteCard> hidden = RenderCard(note);
+        IRenderedComponent<NoteCard> shown = Render<NoteCard>(p => p.Add(c => c.Note, note).Add(c => c.ShowTracking, true));
+
+        Assert.Empty(hidden.FindAll(".note-card__tracking"));
+        Assert.Contains("Em implementação", shown.Find(".note-card__tracking").TextContent);
+    }
 }

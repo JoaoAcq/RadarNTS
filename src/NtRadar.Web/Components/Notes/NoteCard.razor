@@ -11,6 +11,10 @@
             <Badge class="note-card__impact" Label="@DisplayLabels.For(impact)" />
         }
         <Badge class="note-card__analysis" Label="@DisplayLabels.For(Note.AnalysisStatus)" />
+        @if (ShowTracking && Note.TrackingStatus is { } tracking)
+        {
+            <Badge class="note-card__tracking" Label="@DisplayLabels.For(tracking)" />
+        }
         @if (Note.RequiresMilestoneReview)
         {
             <Badge class="note-card__review" Text="Datas em revisão" Icon="triangle-alert" Tone="Tone.Warning"
@@ -44,6 +48,10 @@
 @code {
     [Parameter, EditorRequired]
     public TechnicalNoteListItemDto Note { get; set; } = null!;
+
+    // Mostra o acompanhamento do usuário (só quando logado; a lista de Notas liga isso)
+    [Parameter]
+    public bool ShowTracking { get; set; }
 
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }

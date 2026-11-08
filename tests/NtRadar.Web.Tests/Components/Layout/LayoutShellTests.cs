@@ -85,18 +85,18 @@ public class LayoutShellTests(RadarWebApplicationFactory factory) : IClassFixtur
         Assert.Contains("page-enter", document.QuerySelector("main")!.ClassList);
     }
 
-    [Theory]
-    [InlineData("/notas", "Notas Técnicas")]
-    public async Task PlaceholderPages_ShowHeaderAndEmptyState(string path, string title)
+    // Sem banco a lista cai no estado de erro amigável, mas o cabeçalho e a página continuam respondendo 200
+    [Fact]
+    public async Task NotesPage_WithoutDatabase_ShowsHeaderAndFriendlyError()
     {
         HttpClient client = factory.CreateClient();
 
-        HttpResponseMessage response = await client.GetAsync(path);
+        HttpResponseMessage response = await client.GetAsync("/notas");
         IHtmlDocument document = new HtmlParser().ParseDocument(await response.Content.ReadAsStringAsync());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(title, document.QuerySelector("main h1")!.TextContent.Trim());
-        Assert.Contains("em construção", document.QuerySelector("main .empty-state")!.TextContent);
+        Assert.Equal("Notas Técnicas", document.QuerySelector("main h1")!.TextContent.Trim());
+        Assert.NotNull(document.QuerySelector("main [role='alert']"));
     }
 
     private async Task<IHtmlDocument> GetDocumentAsync(string path)

@@ -1,10 +1,309 @@
 @page "/notas"
+@attribute [StreamRendering]
+@using System.Globalization
+@using NtRadar.Application.Common
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@using NtRadar.Application.Interfaces
+@using NtRadar.Domain.Enums
+@using NtRadar.Web.Components.Notes
+@inject IServiceProvider Services
+@inject ILogger<NoteList> Logger
 
-@* Provisória (T-401): a lista com busca, filtros e paginação é a T-403 *@
+@* Notas Técnicas (T-403, FRONTEND-PLAN §4.2): busca, filtros, lista e paginação. Todo o estado fica na URL
+   (?q=&categoria=&impacto=&analise=&acompanhamento=&ordem=&pagina=), sem JS: o formulário é um GET, os chips dos
+   filtros ativos e a paginação são links. No desktop os filtros ficam em linha e a lista vira linhas; no celular os
+   filtros ficam num <details> (o "bottom sheet") e a lista vira cards (troca só por CSS, mesmos dados).
+   Renderização por streaming: cabeçalho e formulário saem primeiro; a lista entra quando a consulta termina.
+   A busca cobre só número e título (o resumo e a busca sem acento são limitações conhecidas, ver PLAN.md).
+   O serviço é resolvido dentro do try (sem banco o DbContext lança) e o erro real vai só para o log. *@
 
 <PageTitle>Notas Técnicas · RadarNTS</PageTitle>
 
-<PageHeader Eyebrow="Portal" Title="Notas Técnicas" Subtitle="Todas as Notas Técnicas acompanhadas, com busca e filtros." />
+<PageHeader Eyebrow="Notas Técnicas" Title="Notas Técnicas"
+            Subtitle="Todas as Notas Técnicas acompanhadas, com busca e filtros." />
 
-<EmptyState Icon="file-text" Title="Página em construção"
-            Description="A lista de Notas Técnicas, com busca e filtros, chega em breve." />
+<form class="note-list__form" method="get" action="/notas" aria-label="Busca e filtros das Notas Técnicas">
+    <div class="note-list__search">
+        <label class="visually-hidden" for="note-search">Buscar Nota Técnica</label>
+        <span class="note-list__search-icon" aria-hidden="true"><Icon Name="search" Size="20" /></span>
+        <input id="note-search" class="note-list__input" type="search" name="q" value="@_filters.Text"
+               maxlength="@TechnicalNoteSearchQuery.MaxTextLength" placeholder="Número ou título da nota"
+               aria-describedby="note-search-help" autocomplete="off" />
+        <Button Type="submit">Buscar</Button>
+    </div>
+    <p id="note-search-help" class="note-list__help">A busca considera o número e o título da Nota Técnica.</p>
+
+    <details class="note-list__panel">
+        <summary class="note-list__panel-toggle">
+            <Icon Name="sliders-horizontal" Size="18" />
+            <span>@PanelTitle</span>
+            <Icon Name="chevron-down" Size="18" Class="note-list__panel-caret" />
+        </summary>
+        <div class="note-list__fields">
+            <label class="note-list__field">
+                <span>Categoria</span>
+                <select name="categoria">
+                    <option value="" selected="@(_filters.Category is null)">Todas as categorias</option>
+                    @foreach (CategoryLabel category in DisplayLabels.Categories)
+                    {
+                        <option value="@category.Code" selected="@(_filters.Category == category.Code)">@category.Text</option>
+                    }
+                </select>
+            </label>
+            <label class="note-list__field">
+                <span>Impacto</span>
+                <select name="impacto">
+                    <option value="" selected="@(_filters.Impact is null)">Qualquer impacto</option>
+                    @foreach (ImpactLevel impact in Impacts)
+                    {
+                        <option value="@NoteListFilters.ImpactToQuery(impact)" selected="@(_filters.Impact == impact)">@DisplayLabels.For(impact).Text</option>
+                    }
+                </select>
+            </label>
+            <label class="note-list__field">
+                <span>Status da análise</span>
+                <select name="analise">
+                    <option value="" selected="@(_filters.AnalysisStatus is null)">Qualquer status</option>
+                    @foreach (AnalysisStatus status in AnalysisStatuses)
+                    {
+                        <option value="@NoteListFilters.AnalysisToQuery(status)" selected="@(_filters.AnalysisStatus == status)">@DisplayLabels.For(status).Text</option>
+                    }
+                </select>
+            </label>
+            @if (_signedIn)
+            {
+                <label class="note-list__field">
+                    <span>Meu acompanhamento</span>
+                    <select name="acompanhamento">
+                        <option value="" selected="@(_filters.Tracking is null)">Qualquer situação</option>
+                        @foreach (TrackingStatus status in TrackingStatuses)
+                        {
+                            <option value="@NoteListFilters.TrackingToQuery(status)" selected="@(_filters.Tracking == status)">@DisplayLabels.For(status).Text</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="note-list__field">
+                <span>Ordenar por</span>
+                <select name="ordem">
+                    <option value="recentes" selected="@(_filters.Order == TechnicalNoteOrder.Recent)">Mais recentes</option>
+                    <option value="numero" selected="@(_filters.Order == TechnicalNoteOrder.Number)">Número</option>
+                </select>
+            </label>
+            <Button Type="submit" Icon="check" Class="note-list__apply">Aplicar</Button>
+        </div>
+    </details>
+</form>
+
+@if (_filters.HasActiveFilters)
+{
+    <div class="note-list__chips" role="group" aria-label="Filtros ativos">
+        @if (_filters.Text is not null)
+        {
+            <Chip Text="@($"Busca: “{_filters.Text}”")" Icon="x" Href="@WithoutText()"
+                  aria-label="@($"Remover filtro Busca: {_filters.Text}")" />
+        }
+        @if (_filters.Category is not null)
+        {
+            string text = $"Categoria: {DisplayLabels.Category(_filters.Category)}";
+            <Chip Text="@text" Icon="x" Href="@WithoutCategory()" aria-label="@($"Remover filtro {text}")" />
+        }
+        @if (_filters.Impact is { } impact)
+        {
+            string text = DisplayLabels.For(impact).Text;
+            <Chip Text="@text" Icon="x" Href="@WithoutImpact()" aria-label="@($"Remover filtro {text}")" />
+        }
+        @if (_filters.AnalysisStatus is { } analysis)
+        {
+            string text = $"Análise: {DisplayLabels.For(analysis).Text}";
+            <Chip Text="@text" Icon="x" Href="@WithoutAnalysis()" aria-label="@($"Remover filtro {text}")" />
+        }
+        @if (_filters.Tracking is { } tracking)
+        {
+            string text = $"Acompanhamento: {DisplayLabels.For(tracking).Text}";
+            <Chip Text="@text" Icon="x" Href="@WithoutTracking()" aria-label="@($"Remover filtro {text}")" />
+        }
+        <a class="note-list__clear" href="@_filters.Cleared().ToUrl()">Limpar filtros</a>
+    </div>
+}
+
+@if (_failed)
+{
+    <div class="note-list__error" role="alert">
+        <span class="note-list__error-icon"><Icon Name="triangle-alert" Size="24" /></span>
+        <div>
+            <p class="note-list__error-title">Não foi possível carregar as Notas Técnicas agora.</p>
+            <p class="note-list__error-text">Os dados não responderam. Tente novamente em instantes; se continuar, a próxima coleta pode normalizar.</p>
+            <Button Href="@_filters.ToUrl()" Variant="ButtonVariant.Secondary" Icon="arrow-right">Tentar novamente</Button>
+        </div>
+    </div>
+}
+else if (_result is null)
+{
+    <section class="note-list__loading" aria-label="Carregando Notas Técnicas" aria-busy="true">
+        @for (int index = 0; index < 5; index++)
+        {
+            <Skeleton Variant="SkeletonVariant.Block" Height="4.5rem" />
+        }
+    </section>
+}
+else if (_result.Items.Count == 0)
+{
+    <EmptyState Icon="file-text" Title="Nenhuma Nota Técnica encontrada" Description="@EmptyDescription">
+        <Action>
+            @if (_filters.HasActiveFilters)
+            {
+                <Button Href="@_filters.Cleared().ToUrl()" Variant="ButtonVariant.Secondary" Icon="x">Limpar filtros</Button>
+            }
+            else if (_filters.Page > 1)
+            {
+                <Button Href="@_filters.WithPage(1).ToUrl()" Variant="ButtonVariant.Secondary" Icon="arrow-left">Ir para a primeira página</Button>
+            }
+        </Action>
+    </EmptyState>
+}
+else
+{
+    int first = ((_result.Page - 1) * _result.PageSize) + 1;
+    int last = first + _result.Items.Count - 1;
+
+    <p class="note-list__count" role="status">Mostrando @Format(first)–@Format(last) de @Format(_result.TotalCount) @(_result.TotalCount == 1 ? "nota" : "notas")</p>
+
+    <div class="note-list__table @(_signedIn ? "note-list__table--tracking" : null)">
+        <div class="note-list__head" aria-hidden="true">
+            <span>Número</span>
+            <span>Título</span>
+            <span>Impacto</span>
+            <span>Análise</span>
+            <span>Próximo prazo</span>
+            @if (_signedIn)
+            {
+                <span>Meu status</span>
+            }
+            <span></span>
+        </div>
+        <ul class="note-list__rows" role="list">
+            @foreach (TechnicalNoteListItemDto note in _result.Items)
+            {
+                <NoteRow Note="note" ShowTracking="_signedIn" />
+            }
+        </ul>
+    </div>
+
+    <ul class="note-list__cards" role="list">
+        @foreach (TechnicalNoteListItemDto note in _result.Items)
+        {
+            <li><NoteCard Note="note" ShowTracking="_signedIn" /></li>
+        }
+    </ul>
+
+    <Pagination Page="_result.Page" TotalPages="_result.TotalPages" UrlFor="PageUrl" />
+}
+
+@code {
+    private static readonly ImpactLevel[] Impacts = [ImpactLevel.High, ImpactLevel.Medium, ImpactLevel.Low];
+
+    private static readonly AnalysisStatus[] AnalysisStatuses =
+        [AnalysisStatus.Completed, AnalysisStatus.InProgress, AnalysisStatus.Pending, AnalysisStatus.Failed];
+
+    private static readonly TrackingStatus[] TrackingStatuses =
+        [TrackingStatus.NotStarted, TrackingStatus.InProgress, TrackingStatus.Implemented, TrackingStatus.NotApplicable];
+
+    private NoteListFilters _filters = NoteListFilters.Default;
+    private PagedResult<TechnicalNoteListItemDto>? _result;
+    private bool _failed;
+    private bool _signedIn;
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? TextQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "categoria")]
+    public string? CategoryQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "impacto")]
+    public string? ImpactQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "analise")]
+    public string? AnalysisQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "acompanhamento")]
+    public string? TrackingQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "ordem")]
+    public string? OrderQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pagina")]
+    public string? PageQuery { get; set; }
+
+    // Título do painel (o "bottom sheet" no celular): conta só os filtros que estão dentro dele
+    private string PanelTitle
+    {
+        get
+        {
+            int count = _filters.ActiveCount - (_filters.Text is null ? 0 : 1);
+            return count > 0 ? $"Filtros ({count})" : "Filtros";
+        }
+    }
+
+    private string EmptyDescription => _filters.HasActiveFilters
+        ? "Nenhuma nota corresponde à busca e aos filtros atuais. Remova um filtro ou limpe todos para ver a lista completa."
+        : _filters.Page > 1
+            ? "Esta página não tem notas. Volte para a primeira página."
+            : "As Notas Técnicas ainda não foram coletadas. Quando a próxima coleta terminar, elas aparecem aqui.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _filters = NoteListFilters.Parse(TextQuery, CategoryQuery, ImpactQuery, AnalysisQuery, TrackingQuery, OrderQuery, PageQuery);
+        _result = null;
+        _failed = false;
+        _signedIn = false;
+
+        try
+        {
+            // Resolvido aqui dentro: sem banco configurado a criação do DbContext lança, e isso precisa cair no catch
+            Guid? userId = Services.GetRequiredService<ICurrentUser>().UserId;
+            _signedIn = userId is not null;
+            if (!_signedIn)
+            {
+                // O filtro de acompanhamento só existe para quem está logado
+                _filters = _filters with { Tracking = null };
+            }
+
+            ITechnicalNoteQueryService query = Services.GetRequiredService<ITechnicalNoteQueryService>();
+            _result = await query.SearchTechnicalNotesAsync(new TechnicalNoteSearchQuery
+            {
+                Text = _filters.Text,
+                CategoryCodes = _filters.Category is null ? null : [_filters.Category],
+                Impact = _filters.Impact,
+                AnalysisStatus = _filters.AnalysisStatus,
+                TrackingStatus = _filters.Tracking,
+                UserId = userId,
+                Order = _filters.Order,
+                Page = _filters.Page
+            });
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O usuário vê só o aviso amigável; o motivo real fica no log
+            Logger.LogError(exception, "Falha ao carregar as Notas Técnicas.");
+            _failed = true;
+        }
+    }
+
+    // Links dos chips: tiram só aquele filtro e voltam para a página 1
+    private string WithoutText() => (_filters with { Text = null, Page = 1 }).ToUrl();
+
+    private string WithoutCategory() => (_filters with { Category = null, Page = 1 }).ToUrl();
+
+    private string WithoutImpact() => (_filters with { Impact = null, Page = 1 }).ToUrl();
+
+    private string WithoutAnalysis() => (_filters with { AnalysisStatus = null, Page = 1 }).ToUrl();
+
+    private string WithoutTracking() => (_filters with { Tracking = null, Page = 1 }).ToUrl();
+
+    private string PageUrl(int page) => _filters.WithPage(page).ToUrl();
+
+    // Milhar com ponto (pt-BR), sem depender da cultura nem do ICU do servidor
+    private static string Format(int value) =>
+        value.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '.');
+}

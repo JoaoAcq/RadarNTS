@@ -73,6 +73,7 @@ public class RadarPageTests : BunitContext
         Assert.Equal("a", deadlines.LocalName);
         Assert.StartsWith("/cronograma", deadlines.GetAttribute("href"));
         Assert.Equal("/notas", cut.FindAll(".radar__kpis .kpi-card")[0].GetAttribute("href"));
+        Assert.Equal("/notas?analise=concluida", cut.FindAll(".radar__kpis .kpi-card")[1].GetAttribute("href"));
     }
 
     [Fact]

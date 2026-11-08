@@ -18,8 +18,25 @@ public sealed class FakeTechnicalNoteQueryService(Func<Guid, Guid?, Task<Technic
 
     public Guid? LastUserId { get; private set; }
 
-    public Task<PagedResult<TechnicalNoteListItemDto>> SearchTechnicalNotesAsync(TechnicalNoteSearchQuery query, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException();
+    // Busca da lista (T-403): sem handler, a busca não é suportada (testes do Detalhe)
+    public Func<TechnicalNoteSearchQuery, Task<PagedResult<TechnicalNoteListItemDto>>>? SearchHandler { get; init; }
+
+    public int SearchCalls { get; private set; }
+
+    public TechnicalNoteSearchQuery? LastSearch { get; private set; }
+
+    public Task<PagedResult<TechnicalNoteListItemDto>> SearchTechnicalNotesAsync(TechnicalNoteSearchQuery query, CancellationToken cancellationToken = default)
+    {
+        SearchCalls++;
+        LastSearch = query;
+        return SearchHandler is null ? throw new NotSupportedException() : SearchHandler(query);
+    }
+
+    public static FakeTechnicalNoteQueryService ForSearch(PagedResult<TechnicalNoteListItemDto> result) =>
+        new((TechnicalNoteDetailDto?)null) { SearchHandler = _ => Task.FromResult(result) };
+
+    public static FakeTechnicalNoteQueryService FailingSearch() =>
+        new((TechnicalNoteDetailDto?)null) { SearchHandler = _ => throw new InvalidOperationException("falha simulada") };
 
     public Task<TechnicalNoteDetailDto?> GetTechnicalNoteDetailAsync(
         Guid technicalNoteId, Guid? versionId = null, Guid? userId = null, CancellationToken cancellationToken = default)

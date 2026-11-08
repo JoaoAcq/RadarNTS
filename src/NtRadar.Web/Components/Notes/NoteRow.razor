@@ -1,0 +1,88 @@
+@using NtRadar.Application.Features.TechnicalNotes.Queries
+@* Linha densa da lista de Notas (desktop): número e versão, título, categoria, impacto, análise (com aviso de revisão),
+   próximo prazo com contagem regressiva e, logado, o acompanhamento. As colunas vêm de --note-row-columns, definida
+   pela lista (que também desenha o cabeçalho). O link do título cobre a linha inteira. *@
+
+<li @attributes="Attributes" class="@CssClass">
+    <div class="note-row__number">
+        <span class="note-row__nt">NT @Note.Number</span>
+        @if (!string.IsNullOrWhiteSpace(Note.LatestVersion))
+        {
+            <span class="note-row__version">v@(Note.LatestVersion)</span>
+        }
+    </div>
+
+    <div class="note-row__main">
+        <p class="note-row__title"><a class="note-row__link" href="@($"/notas/{Note.TechnicalNoteId}")">@Note.Title</a></p>
+        <p class="note-row__meta">
+            <Chip class="note-row__category" Text="@DisplayLabels.Category(Note.Category.Code)" />
+            <span>Publicada em <time datetime="@DateFormat.Iso(Note.PublishedOn)">@DateFormat.Short(Note.PublishedOn)</time></span>
+        </p>
+    </div>
+
+    <div class="note-row__impact">
+        @if (Note.Impact is { } impact)
+        {
+            <Badge Label="@DisplayLabels.For(impact)" />
+        }
+        else
+        {
+            <span class="note-row__none" title="Sem análise de impacto">—<span class="visually-hidden"> sem impacto informado</span></span>
+        }
+    </div>
+
+    <div class="note-row__analysis">
+        <Badge Label="@DisplayLabels.For(Note.AnalysisStatus)" />
+        @if (Note.RequiresMilestoneReview)
+        {
+            <Badge Text="Datas em revisão" Icon="triangle-alert" Tone="Tone.Warning"
+                   title="As datas desta versão podem ser as da versão anterior e aguardam revisão." />
+        }
+    </div>
+
+    <div class="note-row__deadline">
+        @if (Note.NextMilestone is { } next)
+        {
+            CountdownInfo countdown = Countdown.FromDays(next.DaysUntil);
+            DisplayLabel type = DisplayLabels.For(next.Type);
+            <span class="note-row__deadline-what"><Icon Name="@type.Icon" Size="16" />
+                @type.Text · <time datetime="@DateFormat.Iso(next.Date)">@DateFormat.Short(next.Date)</time></span>
+            <Badge Text="@countdown.Text" Icon="clock" Tone="@countdown.Tone" />
+        }
+        else
+        {
+            <span class="note-row__none">Sem prazos futuros</span>
+        }
+    </div>
+
+    @if (ShowTracking)
+    {
+        <div class="note-row__tracking">
+            @if (Note.TrackingStatus is { } tracking)
+            {
+                <Badge Label="@DisplayLabels.For(tracking)" />
+            }
+            else
+            {
+                <span class="note-row__none">—</span>
+            }
+        </div>
+    }
+
+    <span class="note-row__chevron" aria-hidden="true"><Icon Name="chevron-right" Size="18" /></span>
+</li>
+
+@code {
+    [Parameter, EditorRequired]
+    public TechnicalNoteListItemDto Note { get; set; } = null!;
+
+    [Parameter]
+    public bool ShowTracking { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass("note-row", AdditionalAttributes);
+}

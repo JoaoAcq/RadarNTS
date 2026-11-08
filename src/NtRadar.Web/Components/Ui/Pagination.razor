@@ -1,0 +1,86 @@
+@* Paginação por links (SSR, sem JS): anterior, números com reticências e próxima. Quem usa informa como montar
+   a URL de cada página (preservando filtros). Não renderiza nada com uma página só. *@
+
+@if (TotalPages > 1)
+{
+    <nav @attributes="Attributes" class="@CssClass" aria-label="@AriaLabel">
+        @if (Page > 1)
+        {
+            <a class="pagination__step pagination__prev" rel="prev" href="@UrlFor(Page - 1)"><Icon Name="arrow-left" Size="16" /><span>Anterior</span></a>
+        }
+        else
+        {
+            <span class="pagination__step pagination__prev" aria-disabled="true"><Icon Name="arrow-left" Size="16" /><span>Anterior</span></span>
+        }
+
+        <ol class="pagination__pages">
+            @foreach (int? number in Numbers())
+            {
+                @if (number is null)
+                {
+                    <li class="pagination__gap" aria-hidden="true">…</li>
+                }
+                else if (number == Page)
+                {
+                    <li><span class="pagination__page" aria-current="page" aria-label="@($"Página {number}, atual")">@number</span></li>
+                }
+                else
+                {
+                    <li><a class="pagination__page" href="@UrlFor(number.Value)" aria-label="@($"Ir para a página {number}")">@number</a></li>
+                }
+            }
+        </ol>
+
+        @if (Page < TotalPages)
+        {
+            <a class="pagination__step pagination__next" rel="next" href="@UrlFor(Page + 1)"><span>Próxima</span><Icon Name="arrow-right" Size="16" /></a>
+        }
+        else
+        {
+            <span class="pagination__step pagination__next" aria-disabled="true"><span>Próxima</span><Icon Name="arrow-right" Size="16" /></span>
+        }
+    </nav>
+}
+
+@code {
+    [Parameter]
+    public int Page { get; set; } = 1;
+
+    [Parameter]
+    public int TotalPages { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<int, string> UrlFor { get; set; } = null!;
+
+    [Parameter]
+    public string AriaLabel { get; set; } = "Paginação";
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyDictionary<string, object>? Attributes => Css.WithoutClass(AdditionalAttributes);
+
+    private string CssClass => Css.WithExtraClass("pagination", AdditionalAttributes);
+
+    // Primeira, última e a atual com um vizinho de cada lado; null = reticências
+    private IEnumerable<int?> Numbers()
+    {
+        int? previous = null;
+        for (int number = 1; number <= TotalPages; number++)
+        {
+            bool show = number == 1 || number == TotalPages || Math.Abs(number - Page) <= 1;
+            if (!show)
+            {
+                continue;
+            }
+
+            if (previous is { } last && number - last > 1)
+            {
+                yield return null;
+            }
+
+            yield return number;
+            previous = number;
+        }
+    }
+}
