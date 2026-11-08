@@ -1,0 +1,126 @@
+@using System.Security.Claims
+@using NtRadar.Application.Features.Preferences
+@inject IPreferencesActions Preferences
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<CategoryPreferences> Logger
+
+@* "Categorias acompanhadas" do Perfil (T-503, FRONTEND-PLAN §4.5): ilha interativa com um interruptor por categoria
+   (ícone, nome e quantidade de NTs). Salva ao alternar, enviando o conjunto inteiro, com o feedback discreto "Salvo";
+   em erro volta ao estado anterior e mostra a mensagem. O UserId é lido do estado de autenticação do circuito e vai
+   explícito no comando (o escopo de DI da ação não tem usuário confiável). Sem usuário logado não mostra nada. *@
+
+@if (_userId is { } userId)
+{
+    <section class="prefs" aria-labelledby="prefs-title">
+        <h2 id="prefs-title" class="prefs__title">Categorias acompanhadas</h2>
+        <p class="prefs__hint">O Cronograma mostra, por padrão, só estas categorias. Sem nenhuma marcada, mostra todas.</p>
+
+        <fieldset class="prefs__list" disabled="@_saving">
+            <legend class="visually-hidden">Categorias que eu acompanho</legend>
+            @foreach (CategoryPreferenceDto category in Categories)
+            {
+                bool selected = _selected.Contains(category.Code);
+                <label @key="category.Code" class="@(selected ? "prefs__row prefs__row--on" : "prefs__row")">
+                    <span class="prefs__icon"><Icon Name="@DisplayLabels.CategoryIcon(category.Code)" Size="22" /></span>
+                    <span class="prefs__text">
+                        <span class="prefs__name">@DisplayLabels.Category(category.Code)</span>
+                        <span class="prefs__count">@CountText(category.NoteCount)</span>
+                    </span>
+                    <input class="prefs__switch" type="checkbox" role="switch" name="category" value="@category.Code"
+                           checked="@selected" @onchange="() => ToggleAsync(category.Code)" />
+                </label>
+            }
+        </fieldset>
+
+        <div class="prefs__feedback">
+            @if (_error is not null)
+            {
+                <p class="prefs__error" role="alert">@_error</p>
+            }
+            else if (_saved)
+            {
+                <p class="prefs__saved" role="status"><Icon Name="check" Size="14" /> Salvo</p>
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private Guid? _userId;
+    private HashSet<string> _selected = new(StringComparer.OrdinalIgnoreCase);
+    private bool _initialized;
+    private bool _saving;
+    private bool _saved;
+    private string? _error;
+
+    // Categorias com a contagem de NTs e a marca de acompanhada, lidas pela página
+    [Parameter, EditorRequired]
+    public IReadOnlyList<CategoryPreferenceDto> Categories { get; set; } = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState state = await AuthenticationState.GetAuthenticationStateAsync();
+        ClaimsPrincipal user = state.User;
+        _userId = user.Identity?.IsAuthenticated == true && Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out Guid id)
+            ? id
+            : null;
+    }
+
+    protected override void OnParametersSet()
+    {
+        // A escolha local vale depois da primeira leitura
+        if (!_initialized)
+        {
+            _initialized = true;
+            _selected = new HashSet<string>(
+                Categories.Where(category => category.Selected).Select(category => category.Code),
+                StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static string CountText(int count) => count switch
+    {
+        0 => "Nenhuma NT",
+        1 => "1 NT",
+        _ => $"{count} NTs"
+    };
+
+    private async Task ToggleAsync(string code)
+    {
+        if (_saving || _userId is not { } userId)
+        {
+            return;
+        }
+
+        HashSet<string> previous = new(_selected, StringComparer.OrdinalIgnoreCase);
+        if (!_selected.Remove(code))
+        {
+            _selected.Add(code);
+        }
+
+        _saving = true;
+        _saved = false;
+        _error = null;
+        try
+        {
+            // Na ordem das categorias exibidas, para o comando ser estável
+            string[] codes = [.. Categories.Select(category => category.Code).Where(_selected.Contains)];
+            await Preferences.SetCategoriesAsync(new SetPreferredCategoriesCommand(userId, codes));
+            _saved = true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _selected = previous;
+            _error = ReviewErrorMessage.For(exception);
+            if (_error is null)
+            {
+                Logger.LogError(exception, "Falha ao salvar as categorias acompanhadas.");
+                _error = ReviewErrorMessage.Unexpected;
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

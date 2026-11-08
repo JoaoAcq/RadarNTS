@@ -81,6 +81,18 @@ public class DisplayLabelsTests
     public void Category_UnknownCode_FallsBackToCode() =>
         Assert.Equal("XYZ", DisplayLabels.Category("XYZ"));
 
+    [Theory]
+    [InlineData("NFE", "receipt")]
+    [InlineData("cte", "truck")]
+    [InlineData("MDFE", "package")]
+    [InlineData("NFSE", "building-2")]
+    [InlineData("XYZ", "file-text")]
+    public void CategoryIcon_MapsCodesToExistingIcons(string code, string expected)
+    {
+        Assert.Equal(expected, DisplayLabels.CategoryIcon(code));
+        Assert.True(NtRadar.Web.Components.Ui.Icons.Exists(expected));
+    }
+
     [Fact]
     public void Categories_EveryKnownCodeHasLabel()
     {

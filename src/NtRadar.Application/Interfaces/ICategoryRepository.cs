@@ -11,5 +11,8 @@ public interface ICategoryRepository
     // Ordenadas pelo nome
     Task<IReadOnlyList<Category>> ListAsync(CancellationToken cancellationToken = default);
 
+    // Quantidade de NTs de cada categoria (T-503); categorias sem NT ficam fora do dicionário
+    Task<IReadOnlyDictionary<Guid, int>> CountNotesAsync(CancellationToken cancellationToken = default);
+
     void Add(Category category);
 }

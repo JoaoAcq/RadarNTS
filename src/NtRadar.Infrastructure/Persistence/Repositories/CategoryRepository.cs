@@ -20,6 +20,15 @@ public sealed class CategoryRepository(NtRadarDbContext context) : ICategoryRepo
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, int>> CountNotesAsync(CancellationToken cancellationToken = default)
+    {
+        return await context.TechnicalNotes
+            .AsNoTracking()
+            .GroupBy(note => note.CategoryId)
+            .Select(group => new { CategoryId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(item => item.CategoryId, item => item.Count, cancellationToken);
+    }
+
     public void Add(Category category)
     {
         context.Categories.Add(category);

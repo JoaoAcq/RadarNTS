@@ -1,14 +1,86 @@
 @page "/perfil"
 @using System.Security.Claims
+@using NtRadar.Application.Features.Preferences
+@using NtRadar.Web.Authentication
+@using NtRadar.Web.Components.Preferences
 @attribute [Authorize]
+@inject IPreferencesActions Preferences
+@inject AuthenticationStateProvider AuthenticationState
+@inject ILogger<Profile> Logger
 
 <PageTitle>Meu perfil · RadarNTS</PageTitle>
 
-<h1>Meu perfil</h1>
+@* Meu perfil (T-503, FRONTEND-PLAN §4.5). Página em SSR: dados da conta, troca de senha (página própria) e sair são
+   formulários comuns; só as categorias acompanhadas são uma ilha interativa (InteractiveServer, UserId do circuito).
+   A lista de categorias é lida aqui; se o banco não responde, a seção mostra um aviso em vez de derrubar a página. *@
 
-<AuthorizeView>
-    <p>Conectado como <strong>@(context.User.FindFirstValue(ClaimTypes.Email) ?? context.User.Identity?.Name)</strong>.</p>
-</AuthorizeView>
+<PageHeader Title="Meu perfil" Subtitle="Conta, categorias acompanhadas e aparência." />
 
-@* As preferências de categorias e o acompanhamento de Notas Técnicas chegam na Fase 4 *@
-<p class="muted">Em breve: escolha das categorias acompanhadas e preferências de alerta.</p>
+<div class="profile">
+    <Card Title="Dados da conta" HeadingLevel="2" class="profile__section">
+        <dl class="profile__data">
+            <dt>E-mail</dt>
+            <dd>@_email</dd>
+        </dl>
+        <div class="profile__actions">
+            <Button Href="Account/ChangePassword" Variant="ButtonVariant.Secondary" Icon="user">Trocar senha</Button>
+            <form action="@LogoutAction" method="post" class="profile__logout">
+                <AntiforgeryToken />
+                <input type="hidden" name="ReturnUrl" value="/" />
+                <button type="submit" class="profile__logout-button"><Icon Name="log-out" Size="18" /><span>Sair</span></button>
+            </form>
+        </div>
+    </Card>
+
+    @if (_categories is not null)
+    {
+        <CategoryPreferences @rendermode="InteractiveServer" Categories="_categories" />
+    }
+    else
+    {
+        <Card Title="Categorias acompanhadas" HeadingLevel="2" class="profile__section">
+            <p class="profile__error" role="alert">Não foi possível carregar as categorias agora. Tente novamente em instantes.</p>
+        </Card>
+    }
+
+    <Card Title="Aparência" HeadingLevel="2" class="profile__section">
+        <p class="profile__hint">Automático segue o tema do seu dispositivo.</p>
+        <ThemeToggle Theme="_theme" SystemLabel="Automático" />
+    </Card>
+</div>
+
+@code {
+    // Relativo à <base href="/">, como os demais links do layout
+    private static readonly string LogoutAction = AccountEndpoints.LogoutPath.TrimStart('/');
+
+    private string _email = "";
+    private ThemeMode _theme;
+    private IReadOnlyList<CategoryPreferenceDto>? _categories;
+
+    // Só existe no SSR; sem ele o tema segue o sistema
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _theme = ThemePreference.FromCookie(HttpContext?.Request.Cookies[ThemePreference.CookieName]);
+
+        ClaimsPrincipal user = (await AuthenticationState.GetAuthenticationStateAsync()).User;
+        _email = user.FindFirstValue(ClaimTypes.Email) ?? user.Identity?.Name ?? "";
+
+        if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out Guid userId))
+        {
+            return;
+        }
+
+        try
+        {
+            _categories = await Preferences.ListCategoriesAsync(userId);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // O usuário vê só o aviso amigável; o motivo real fica no log
+            Logger.LogError(exception, "Falha ao carregar as categorias do perfil.");
+        }
+    }
+}

@@ -5,6 +5,7 @@ using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.Maintenance;
 using NtRadar.Application.Features.PersonalTracking;
+using NtRadar.Application.Features.Preferences;
 using NtRadar.Application.Features.Radar;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Application.Features.TechnicalNotes.Queries;
@@ -32,6 +33,9 @@ public static class DependencyInjection
 
         // Acompanhamento pessoal (T-501): estado da NT para o usuário logado
         services.AddScoped<TrackingService>();
+
+        // Categorias acompanhadas do Perfil (T-503): padrão do Cronograma
+        services.AddScoped<CategoryPreferenceService>();
 
         // Manutenção (T-206): limpeza de NTs não vigentes, disparada pelo comando --maintenance:cleanup-non-current-notes da Web
         services.AddScoped<NonCurrentNotesCleanupService>();

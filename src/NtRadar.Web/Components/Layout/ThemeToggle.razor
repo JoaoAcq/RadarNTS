@@ -9,8 +9,9 @@
     <fieldset class="theme-toggle__group">
         <legend class="theme-toggle__legend">Tema</legend>
         <div class="theme-toggle__options">
-            @foreach ((ThemeMode mode, string label, string icon) in Options)
+            @foreach ((ThemeMode mode, string defaultLabel, string icon) in Options)
             {
+                string label = mode == ThemeMode.System ? SystemLabel : defaultLabel;
                 <button type="submit" class="theme-toggle__option" name="Theme" value="@ThemePreference.ToValue(mode)"
                         aria-pressed="@(mode == Theme ? "true" : "false")">
                     <Icon Name="@icon" Size="16" />
@@ -28,6 +29,10 @@
         (ThemeMode.Dark, "Escuro", "moon"),
         (ThemeMode.System, "Sistema", "monitor"),
     ];
+
+    // Rótulo da opção que segue o sistema ("Automático" no Perfil, "Sistema" no menu)
+    [Parameter]
+    public string SystemLabel { get; set; } = "Sistema";
 
     [Parameter]
     public ThemeMode Theme { get; set; }

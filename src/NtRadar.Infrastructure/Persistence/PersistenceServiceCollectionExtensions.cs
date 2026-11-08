@@ -31,6 +31,7 @@ public static class PersistenceServiceCollectionExtensions
         services.AddScoped<IMilestoneRepository, MilestoneRepository>();
         services.AddScoped<IAnalysisRepository, AnalysisRepository>();
         services.AddScoped<ITrackingRepository, TrackingRepository>();
+        services.AddScoped<IUserCategoryRepository, UserCategoryRepository>();
         services.AddScoped<INoteCleanupRepository, NoteCleanupRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 

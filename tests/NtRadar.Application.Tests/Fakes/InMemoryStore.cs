@@ -19,11 +19,13 @@ internal sealed class InMemoryStore :
     IMilestoneRepository,
     IAnalysisRepository,
     ITrackingRepository,
+    IUserCategoryRepository,
     IUnitOfWork
 {
     private readonly List<object> _pending = [];
     private readonly List<Milestone> _pendingRemovals = [];
     private readonly List<Annotation> _pendingAnnotationRemovals = [];
+    private readonly List<UserCategory> _pendingUserCategoryRemovals = [];
     private readonly Dictionary<object, Dictionary<PropertyInfo, object?>> _loaded = new(ReferenceEqualityComparer.Instance);
     private int _saveAttempts;
 
@@ -45,6 +47,8 @@ internal sealed class InMemoryStore :
     public List<Tracking> Trackings { get; } = [];
 
     public List<Annotation> Annotations { get; } = [];
+
+    public List<UserCategory> UserCategories { get; } = [];
 
     // Ação executada no início da N-ésima tentativa de gravação (1 = primeira): simula outra sessão gravando no meio
     public Dictionary<int, Action> ConcurrentWritesAt { get; } = [];
@@ -77,6 +81,7 @@ internal sealed class InMemoryStore :
             _pending.Clear();
             _pendingRemovals.Clear();
             _pendingAnnotationRemovals.Clear();
+            _pendingUserCategoryRemovals.Clear();
             foreach ((object entity, Dictionary<PropertyInfo, object?> saved) in _loaded)
             {
                 foreach ((PropertyInfo property, object? value) in saved)
@@ -105,12 +110,18 @@ internal sealed class InMemoryStore :
                 case Analysis analysis: Analyses.Add(analysis); break;
                 case Tracking tracking: Trackings.Add(tracking); break;
                 case Annotation annotation: Annotations.Add(annotation); break;
+                case UserCategory userCategory: UserCategories.Add(userCategory); break;
             }
         }
 
         foreach (Milestone removed in _pendingRemovals)
         {
             Milestones.Remove(removed);
+        }
+
+        foreach (UserCategory removed in _pendingUserCategoryRemovals)
+        {
+            UserCategories.Remove(removed);
         }
 
         foreach (Annotation removed in _pendingAnnotationRemovals)
@@ -121,6 +132,7 @@ internal sealed class InMemoryStore :
         _pending.Clear();
         _pendingRemovals.Clear();
         _pendingAnnotationRemovals.Clear();
+        _pendingUserCategoryRemovals.Clear();
         SaveCount++;
         return Task.CompletedTask;
     }
@@ -306,4 +318,18 @@ internal sealed class InMemoryStore :
     }
 
     void ITrackingRepository.RemoveAnnotation(Annotation annotation) => _pendingAnnotationRemovals.Add(annotation);
+
+    Task<IReadOnlyDictionary<Guid, int>> ICategoryRepository.CountNotesAsync(CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyDictionary<Guid, int>>(Notes.GroupBy(note => note.CategoryId).ToDictionary(group => group.Key, group => group.Count()));
+    }
+
+    Task<IReadOnlyList<UserCategory>> IUserCategoryRepository.ListAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult<IReadOnlyList<UserCategory>>(UserCategories.Where(userCategory => userCategory.UserId == userId).ToList());
+    }
+
+    void IUserCategoryRepository.Add(UserCategory userCategory) => _pending.Add(userCategory);
+
+    void IUserCategoryRepository.Remove(UserCategory userCategory) => _pendingUserCategoryRemovals.Add(userCategory);
 }

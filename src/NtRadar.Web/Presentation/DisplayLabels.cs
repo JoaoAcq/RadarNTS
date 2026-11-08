@@ -57,6 +57,20 @@ public static class DisplayLabels
         return category?.Text ?? code;
     }
 
+    // Ícone da categoria pelo código (sem diferenciar maiúsculas); desconhecida usa o ícone genérico de documento
+    public static string CategoryIcon(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        return code.Trim().ToUpperInvariant() switch
+        {
+            "NFE" => "receipt",
+            "CTE" => "truck",
+            "MDFE" => "package",
+            "NFSE" => "building-2",
+            _ => "file-text"
+        };
+    }
+
     private static ArgumentOutOfRangeException Undefined<TEnum>(TEnum value) where TEnum : struct, Enum =>
         new(nameof(value), value, $"Valor sem rótulo em {typeof(TEnum).Name}.");
 }

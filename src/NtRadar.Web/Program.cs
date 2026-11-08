@@ -54,6 +54,9 @@ builder.Services.AddScoped<INoteReviewActions, ApplicationNoteReviewActions>();
 // Meu acompanhamento (T-501): ação da ilha TrackingStatusPicker, por circuito
 builder.Services.AddScoped<ITrackingActions, ApplicationTrackingActions>();
 
+// Perfil (T-503): categorias acompanhadas, ação da ilha e da página
+builder.Services.AddScoped<IPreferencesActions, ApplicationPreferencesActions>();
+
 builder.Services.AddHealthChecks();
 
 // Apresentação (T-400): contagem regressiva dos marcos pelo relógio injetável

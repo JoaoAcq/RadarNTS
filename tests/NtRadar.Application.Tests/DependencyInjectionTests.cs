@@ -5,6 +5,7 @@ using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Application.Features.PersonalTracking;
+using NtRadar.Application.Features.Preferences;
 using NtRadar.Application.Features.Radar;
 using NtRadar.Application.Features.TechnicalNotes.Queries;
 using NtRadar.Application.Features.Timeline;
@@ -29,6 +30,7 @@ public class DependencyInjectionTests
         services.AddSingleton<IUnitOfWork>(store);
         services.AddSingleton<IAnalysisRepository>(store);
         services.AddSingleton<ITrackingRepository>(store);
+        services.AddSingleton<IUserCategoryRepository>(store);
         services.AddSingleton<INoteCleanupRepository>(new FakeNoteCleanupRepository());
         services.AddSingleton<INoteReadRepository>(new FakeNoteReadRepository());
         services.AddSingleton<ICollectionRunRepository>(new FakeCollectionRunRepository());
@@ -49,6 +51,7 @@ public class DependencyInjectionTests
         Assert.IsType<AnalysisService>(scope.ServiceProvider.GetRequiredService<IAnalysisService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<AnalysisReviewService>());
         Assert.NotNull(scope.ServiceProvider.GetRequiredService<TrackingService>());
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<CategoryPreferenceService>());
         Assert.IsType<RadarQueryService>(scope.ServiceProvider.GetRequiredService<IRadarQueryService>());
         Assert.IsType<TechnicalNoteQueryService>(scope.ServiceProvider.GetRequiredService<ITechnicalNoteQueryService>());
         Assert.IsType<TimelineQueryService>(scope.ServiceProvider.GetRequiredService<ITimelineQueryService>());
