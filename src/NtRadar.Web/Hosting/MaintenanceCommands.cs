@@ -11,6 +11,10 @@ public static class MaintenanceCommands
 
     public const string DryRunArgument = "--dry-run";
 
+    public const string MergeDuplicateNotesArgument = "--maintenance:merge-duplicate-notes";
+
+    public const string MaxMergesArgument = "--max-merges";
+
     public const string ForceArgument = "--force";
 
     public const string MaxDeletionsArgument = "--max-deletions";
@@ -64,14 +68,132 @@ public static class MaintenanceCommands
         return new NonCurrentNotesCleanupOptions(maxDeletions, force);
     }
 
-    private static int ParseMaxDeletions(string? value)
+    private static int ParseMaxDeletions(string? value) => ParseCount(MaxDeletionsArgument, value);
+
+    private static int ParseCount(string argument, string? value)
     {
         if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int result))
         {
-            throw new ArgumentException($"{MaxDeletionsArgument} exige um número inteiro maior ou igual a zero (recebido: '{value}').");
+            throw new ArgumentException($"{argument} exige um número inteiro maior ou igual a zero (recebido: '{value}').");
         }
 
         return result;
+    }
+
+    public static bool IsMergeDuplicatesRequested(IEnumerable<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        return args.Any(arg => string.Equals(arg, MergeDuplicateNotesArgument, StringComparison.OrdinalIgnoreCase));
+    }
+
+    // Lê --max-merges N (ou --max-merges=N) e --force (T-703); valor ausente ou inválido lança ArgumentException
+    public static DuplicateNotesMergeOptions ParseMergeOptions(IReadOnlyList<string> args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        int maxMerges = DuplicateNotesMergeOptions.DefaultMaxMerges;
+        bool force = false;
+        for (int i = 0; i < args.Count; i++)
+        {
+            string arg = args[i];
+            if (string.Equals(arg, ForceArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                force = true;
+            }
+            else if (string.Equals(arg, MaxMergesArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                maxMerges = ParseCount(MaxMergesArgument, i + 1 < args.Count ? args[i + 1] : null);
+            }
+            else if (arg.StartsWith(MaxMergesArgument + "=", StringComparison.OrdinalIgnoreCase))
+            {
+                maxMerges = ParseCount(MaxMergesArgument, arg[(MaxMergesArgument.Length + 1)..]);
+            }
+        }
+
+        return new DuplicateNotesMergeOptions(maxMerges, force);
+    }
+
+    // 0 só quando nada foi ignorado nem falhou
+    public static int ExitCodeFor(DuplicateNotesMergeSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+
+        return summary.HasProblems ? PartiallyCompleted : Success;
+    }
+
+    // Executa a junção de duplicatas (T-703) com as opções lidas dos argumentos e imprime o resumo
+    public static async Task<int> RunMergeDuplicatesAsync(IServiceProvider services, IReadOnlyList<string> args, TextWriter output, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(args);
+        ArgumentNullException.ThrowIfNull(output);
+
+        DuplicateNotesMergeOptions options;
+        try
+        {
+            options = ParseMergeOptions(args);
+        }
+        catch (ArgumentException exception)
+        {
+            await output.WriteLineAsync($"Argumento inválido: {exception.Message}");
+            return Failure;
+        }
+
+        try
+        {
+            await using AsyncServiceScope scope = services.CreateAsyncScope();
+            var service = scope.ServiceProvider.GetRequiredService<DuplicateNotesMergeService>();
+
+            DuplicateNotesMergeSummary summary = await service.RunAsync(IsDryRun(args), options, cancellationToken);
+            await output.WriteLineAsync(FormatSummary(summary));
+            return ExitCodeFor(summary);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            await output.WriteLineAsync($"Falha na junção de duplicatas: {exception.Message}");
+            return Failure;
+        }
+    }
+
+    public static string FormatSummary(DuplicateNotesMergeSummary summary)
+    {
+        ArgumentNullException.ThrowIfNull(summary);
+
+        StringBuilder builder = new();
+        builder.AppendLine(summary.DryRun
+            ? "Junção de duplicatas (DRY RUN: nada foi alterado)"
+            : "Junção de duplicatas");
+
+        foreach (CategoryMergeResult category in summary.Categories)
+        {
+            builder.AppendLine($"- {category.CategoryCode}");
+            if (category.Skipped)
+            {
+                builder.AppendLine($"    ignorada: {category.SkippedReason}");
+            }
+
+            builder.AppendLine($"    versões a regravar: {category.PlannedCanonicalizations} (regravadas: {category.Canonicalized})");
+            builder.AppendLine($"    versões duplicadas a juntar: {category.PlannedMerges} (juntadas: {category.MergedVersions})");
+            builder.AppendLine($"    NTs vazias a apagar: {category.PlannedNoteDeletions} (apagadas: {category.DeletedNotes})");
+            foreach (string skipped in category.SkippedMerges)
+            {
+                builder.AppendLine($"    ignorada: {skipped}");
+            }
+
+            if (category.Failed > 0)
+            {
+                builder.AppendLine($"    falhas: {category.Failed}");
+            }
+
+            foreach (string detail in category.Details)
+            {
+                builder.AppendLine($"      {detail}");
+            }
+        }
+
+        builder.Append($"Total: {summary.TotalCanonicalized} versões regravadas, {summary.TotalMergedVersions} versões juntadas, {summary.TotalDeletedNotes} NTs apagadas.");
+        return builder.ToString();
     }
 
     // 0 só quando nada foi ignorado nem falhou

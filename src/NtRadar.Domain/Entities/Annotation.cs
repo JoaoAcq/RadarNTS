@@ -27,6 +27,12 @@ public sealed class Annotation : Entity
 
     public DateTimeOffset CreatedAt { get; private set; }
 
+    // Manutenção (T-703): move a anotação para outro acompanhamento (junção de NTs duplicadas), mantendo texto e data
+    public void MoveToTracking(Guid trackingId)
+    {
+        TrackingId = Guard.NotEmpty(trackingId, "Acompanhamento");
+    }
+
     // createdAt vem de quem chama (sem relógio no domínio); o limite vale para o texto já sem espaços nas pontas
     // Gravado em UTC (offset zero): o timestamptz do PostgreSQL/Npgsql exige isso, sem converter no EF
     public static Annotation Create(Guid trackingId, string text, DateTimeOffset createdAt)

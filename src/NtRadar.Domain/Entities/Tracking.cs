@@ -31,6 +31,12 @@ public sealed class Tracking : Entity
             Guard.NotEmpty(technicalNoteId, "NT acompanhada"));
     }
 
+    // Manutenção (T-703): move o acompanhamento para outra NT (junção de NTs duplicadas), mantendo o status
+    public void MoveToNote(Guid technicalNoteId)
+    {
+        TechnicalNoteId = Guard.NotEmpty(technicalNoteId, "NT acompanhada");
+    }
+
     // Qualquer transição entre os 4 estados é permitida (escolha livre do usuário)
     public void ChangeStatus(TrackingStatus status)
     {

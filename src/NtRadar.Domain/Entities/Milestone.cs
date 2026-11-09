@@ -63,6 +63,12 @@ public sealed class Milestone : Entity
         };
     }
 
+    // Manutenção (T-703): move o marco para outra versão (junção de duplicatas), sem alterar o conteúdo
+    public void MoveToVersion(Guid noteVersionId)
+    {
+        NoteVersionId = Guard.NotEmpty(noteVersionId, "Versão do marco");
+    }
+
     // Correção manual: valida tudo antes de alterar e preserva o trecho de origem
     public void Correct(DateOnly date, MilestoneType type, string description)
     {

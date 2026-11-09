@@ -40,6 +40,9 @@ public static class DependencyInjection
         // Manutenção (T-206): limpeza de NTs não vigentes, disparada pelo comando --maintenance:cleanup-non-current-notes da Web
         services.AddScoped<NonCurrentNotesCleanupService>();
 
+        // Manutenção (T-703): junção de versões/NTs duplicadas, disparada pelo comando --maintenance:merge-duplicate-notes da Web
+        services.AddScoped<DuplicateNotesMergeService>();
+
         // Consultas das telas (T-407): só leitura, sobre o INoteReadRepository da Infrastructure
         services.AddScoped<ITechnicalNoteQueryService, TechnicalNoteQueryService>();
         services.AddScoped<IRadarQueryService, RadarQueryService>();

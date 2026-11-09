@@ -62,3 +62,54 @@ Código de saída:
 - `2`: alguma categoria foi ignorada (coleta falhou, listagem vazia/parcial, limite excedido, dados de usuários sem
   `--force`) ou alguma remoção falhou; confira o resumo;
 - `1`: falha inesperada ou argumento inválido (ex.: `--max-deletions` sem número).
+
+## Juntar duplicatas (T-703)
+
+Versões e NTs já gravadas em duplicidade (versões escritas de formas diferentes, mesmo PDF registrado mais de uma vez,
+NT duplicada) são juntadas por este comando. Roda por categoria, sobre um retrato do banco, e **não usa os scrapers**.
+
+Como funciona:
+
+1. **Versão canônica:** toda versão cujo texto difere da forma canônica (`NoteVersionNumber.Canonicalize`, ex.: `1.0` ->
+   `1.00`, `v1.02B` -> `1.02b`) é regravada. Hash do PDF e análise não são tocados.
+2. **Duplicatas da mesma versão:** (a) mesma NT e mesma versão canônica; (b) mesmo hash de PDF (não nulo) na
+   categoria, em NTs ou versões diferentes. Em cada grupo **fica** a versão com análise concluída, senão a com mais
+   marcos, senão a mais antiga. Os marcos manuais da duplicata passam para a mantida se ela não tem marco do mesmo tipo e
+   data; as análises, os marcos e a versão da duplicata são apagados.
+3. **NT duplicada:** se a NT da duplicata ficou sem versões, os acompanhamentos vão para a NT mantida (se o usuário já
+   acompanha as duas, vale o status da mantida e só as anotações passam) e a NT vazia é apagada. Uma NT que ainda tem
+   versões nunca é apagada.
+4. Travas de segurança:
+   - mais junções (versões duplicadas) que o limite (padrão **20**, `--max-merges N`): a categoria inteira é ignorada,
+     sem alterar nada, e o motivo é impresso;
+   - sem `--force`, é ignorada (e listada no resumo) a junção em que a duplicata tem **marcos manuais** ou em que um
+     usuário acompanha a NT duplicada **e** a mantida. `--force` libera só isso; não contorna o limite.
+5. Um `SaveChanges` por grupo; a falha de um grupo não interrompe os demais.
+
+O resumo traz, por categoria, o que foi planejado (versões a regravar, a juntar e NTs vazias a apagar), o que foi
+gravado, as junções ignoradas e uma linha por grupo (`manter NT x v1.00, juntar NT y v1.00; apagar NT vazia y`).
+
+### Simular (não altera nada)
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project src/NtRadar.Web --no-launch-profile -- --maintenance:merge-duplicate-notes --dry-run
+```
+
+### Juntar de verdade
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet run --project src/NtRadar.Web --no-launch-profile -- --maintenance:merge-duplicate-notes
+```
+
+| Opção | Efeito |
+|---|---|
+| `--dry-run` | só planeja e relata, não grava nada (as travas também são avaliadas) |
+| `--max-merges N` (ou `--max-merges=N`) | limite de versões duplicadas por categoria (padrão 20) |
+| `--force` | permite juntar com marcos manuais na duplicata ou acompanhamentos de usuários a juntar |
+
+Rode sempre o `--dry-run` primeiro e confira a lista; a remoção é definitiva, faça backup do banco antes.
+
+Código de saída: `0` tudo certo; `2` categoria ou junção ignorada, ou algum grupo falhou (confira o resumo); `1` falha
+inesperada ou argumento inválido (ex.: `--max-merges` sem número).

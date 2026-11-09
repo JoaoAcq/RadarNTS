@@ -106,6 +106,16 @@ if (MaintenanceCommands.IsCleanupRequested(args))
     return;
 }
 
+// Comando de manutenção (T-703): junta versões e NTs duplicadas (use --dry-run primeiro); ver docs/MANUTENCAO.md
+if (MaintenanceCommands.IsMergeDuplicatesRequested(args))
+{
+    Environment.ExitCode = await MaintenanceCommands.RunMergeDuplicatesAsync(
+        app.Services,
+        args,
+        Console.Out);
+    return;
+}
+
 // Dados fictícios de desenvolvimento (só em Development, com connection string; falha vira aviso no log)
 await app.SeedDevelopmentDataIfEnabledAsync();
 

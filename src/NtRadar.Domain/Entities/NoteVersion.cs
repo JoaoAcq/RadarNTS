@@ -61,6 +61,20 @@ public sealed class NoteVersion : Entity
             pdfSha256 is null ? null : Guard.Sha256(pdfSha256, "Hash do PDF"));
     }
 
+    // Manutenção (T-703): regrava a versão já gravada na forma canônica (NoteVersionNumber.Canonicalize); devolve se mudou.
+    // Não mexe no hash nem na análise
+    public bool NormalizeVersion()
+    {
+        string? canonical = NoteVersionNumber.Canonicalize(Version);
+        if (canonical == Version)
+        {
+            return false;
+        }
+
+        Version = canonical;
+        return true;
+    }
+
     // Grava o hash do PDF sem disparar reanálise (ex.: versão cadastrada à mão que ganhou o PDF)
     // Só vale para versão sem hash ou com o mesmo hash; trocar o PDF de uma versão é Revise
     public void SetPdfHash(string pdfSha256)
