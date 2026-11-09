@@ -49,7 +49,8 @@ Console.WriteLine($"Após login: {ap.Url}");
 // Descobre uma nota com análise se o id não foi informado.
 if (noteId is null)
 {
-    await ap.GotoAsync($"{baseUrl}/notas");
+    // Só notas com análise concluída, para o print do Detalhe mostrar resumo e marcos
+    await ap.GotoAsync($"{baseUrl}/notas?analise=concluida");
     await ap.WaitForLoadStateAsync(LoadState.NetworkIdle);
     await Task.Delay(1500);
     var hrefs = await ap.EvalOnSelectorAllAsync<string[]>("a[href^='/notas/']", "e => e.map(x => x.getAttribute('href'))");
