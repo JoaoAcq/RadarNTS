@@ -10,7 +10,10 @@ public class NoteVersionNumberTests
     [InlineData("1.0", "1.00")]
     [InlineData("1.00", "1.00")]
     [InlineData("2.0", "2.00")]
-    [InlineData("1.1", "1.01")]
+    [InlineData("1.1", "1.1")]
+    [InlineData("1.4", "1.4")]
+    [InlineData("v2.5", "2.5")]
+    [InlineData("1-1", "1.1")]
     [InlineData("1.01", "1.01")]
     [InlineData("1.10", "1.10")]
     [InlineData("1.02", "1.02")]
@@ -56,6 +59,21 @@ public class NoteVersionNumberTests
             string once = NoteVersionNumber.Canonicalize(input)!;
             Assert.Equal(once, NoteVersionNumber.Canonicalize(once));
         }
+    }
+
+    [Theory]
+    [InlineData("1.1", true)]
+    [InlineData("v1.4", true)]
+    [InlineData("1.0", false)]
+    [InlineData("1.00", false)]
+    [InlineData("1.01", false)]
+    [InlineData("1.10", false)]
+    [InlineData("1.10.1", false)]
+    [InlineData("rev c", false)]
+    [InlineData(null, false)]
+    public void IsAmbiguous_OnlySingleDigitNonZeroMinor(string? input, bool expected)
+    {
+        Assert.Equal(expected, NoteVersionNumber.IsAmbiguous(input));
     }
 
     [Fact]

@@ -57,11 +57,13 @@ public sealed class TechnicalNoteService(
 
         TechnicalNote note = await GetNoteAsync(command.TechnicalNoteId, cancellationToken);
 
-        // NoteVersion.Create normaliza a versão (sem espaços, minúsculas, em branco = nula); a comparação é ordinal
+        // NoteVersion.Create grava a versão canônica (NoteVersionNumber); a versão já gravada (dado antigo) também é
+        // canonicalizada na comparação, para "1.0" e "1.00" contarem como a mesma
         NoteVersion version = NoteVersion.Create(note.Id, command.Version, command.PublishedOn, ParsePdfUrl(command.PdfUrl), pdfSha256: null);
         IReadOnlyList<NoteVersion> existing = await versions.ListByNoteAsync(note.Id, cancellationToken);
 
-        if (existing.Any(other => string.Equals(other.Version, version.Version, StringComparison.Ordinal)))
+        string? canonical = NoteVersionNumber.Canonicalize(version.Version);
+        if (existing.Any(other => string.Equals(NoteVersionNumber.Canonicalize(other.Version), canonical, StringComparison.Ordinal)))
         {
             throw new ConflictException(ConflictMessages.NoteVersion);
         }

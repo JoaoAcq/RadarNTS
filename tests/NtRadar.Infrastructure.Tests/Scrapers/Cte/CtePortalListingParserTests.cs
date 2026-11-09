@@ -82,7 +82,7 @@ public sealed class CtePortalListingParserTests
     [InlineData("Nota Técnica CTe - Nota_Técnica_2025_001 - RTC_v1.08a - Publicada em 01/10/2026", "2025.001", "1.08a")]
     [InlineData("Nota Técnica CT-e - Nota_Técnica_2026_001 - RTC_v1.14 - Publicada em 01/10/2026", "2026.001", "1.14")]
     [InlineData("Nota Técnica 2024.001 - v.1.04 - Publicada em 01/10/2026", "2024.001", "1.04")]
-    [InlineData("Nota Técnica 2024.002 - v.1.4 - Publicada em 01/10/2026", "2024.002", "1.04")]
+    [InlineData("Nota Técnica 2024.002 - v.1.4 - Publicada em 01/10/2026", "2024.002", "1.4")]
     [InlineData("Nota Técnica 2024.003 - V.2.0B - Publicada em 01/10/2026", "2024.003", "2.00b")]
     [InlineData("Nota Técnica 2023.001 v.1.01 (Publicada em 01/10/2026)", "2023.001", "1.01")]
     public void ParseListing_TitleFormats_AreNormalized(string title, string number, string version)
@@ -93,6 +93,21 @@ public sealed class CtePortalListingParserTests
         Assert.Equal(version, item.Version);
         Assert.Equal("CTE", item.CategoryCode);
         Assert.Equal(new DateOnly(2026, 10, 1), item.PublishedOn);
+    }
+
+    // Datas e números soltos ("v 2026-01") nunca viram versão: o major tem 1 ou 2 dígitos
+    [Theory]
+    [InlineData("Nota Técnica 2026.009 - atualizada v 2026-01 - Publicada em 01/10/2026")]
+    [InlineData("Nota Técnica 2026.009 - rev 2026-10 - Publicada em 01/10/2026")]
+    public void ParseListing_DatesInTitle_DoNotBecomeVersions(string title)
+    {
+        Assert.Null(Assert.Single(ParseOne(title).Publications).Version);
+    }
+
+    [Fact]
+    public void ParseListing_VersionMarkerWithYearLikeMajor_IsSkipped()
+    {
+        Assert.Empty(ParseOne("Nota Técnica 2026.009 v2026-01 - Publicada em 01/10/2026").Publications);
     }
 
     [Fact]

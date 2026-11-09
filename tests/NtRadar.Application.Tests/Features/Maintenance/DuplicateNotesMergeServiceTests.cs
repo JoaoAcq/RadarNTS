@@ -3,6 +3,7 @@ using NtRadar.Application.Features.Maintenance;
 using NtRadar.Application.Tests.Fakes;
 using NtRadar.Domain.Entities;
 using NtRadar.Domain.Enums;
+using NtRadar.Domain.Services;
 
 namespace NtRadar.Application.Tests.Features.Maintenance;
 
@@ -330,5 +331,252 @@ public sealed class DuplicateNotesMergeServiceTests
         CategoryMergeResult result = Assert.Single(summary.Categories);
         Assert.Equal((1, 1), (result.Failed, result.MergedVersions));
         Assert.True(summary.HasProblems);
+    }
+
+    private Milestone AddManualWithExcerpt(NoteVersion version, DateOnly date, MilestoneType type, string? excerpt)
+    {
+        Milestone milestone = Milestone.Create(version.Id, date, type, "Marco", excerpt);
+        milestone.Correct(date, type, "Corrigido");
+        _repository.Milestones.Add(milestone);
+        return milestone;
+    }
+
+    [Fact]
+    public async Task RunAsync_ManualMove_WithForce_RemovesKeeperAiTwinBySourceExcerpt()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion keeper = _repository.AddVersion(note, "1.00", analysed: true);
+        NoteVersion dup = _repository.AddVersion(note, "1.0");
+        Milestone twin = Milestone.Create(keeper.Id, new DateOnly(2027, 1, 1), MilestoneType.Production, "IA", "Produção  em janeiro");
+        Milestone other = Milestone.Create(keeper.Id, new DateOnly(2027, 5, 1), MilestoneType.Production, "IA", "Outro trecho");
+        _repository.Milestones.Add(twin);
+        _repository.Milestones.Add(other);
+        Milestone corrected = AddManualWithExcerpt(dup, new DateOnly(2027, 3, 1), MilestoneType.Production, "producao em janeiro");
+
+        await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(Force: true));
+
+        Assert.DoesNotContain(twin, _repository.Milestones);
+        Assert.Contains(other, _repository.Milestones);
+        Assert.Equal(keeper.Id, corrected.NoteVersionId);
+        IReadOnlyList<Milestone> timeline = MilestoneTimeline.Effective(_repository.Versions, _repository.Milestones);
+        Assert.DoesNotContain(timeline, m => m.Date == new DateOnly(2027, 1, 1));
+        Assert.Contains(timeline, m => m.Date == new DateOnly(2027, 3, 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_ManualMove_WithForce_RemovesTheOnlyKeeperMilestoneOfTheSameType()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion keeper = _repository.AddVersion(note, "1.00", analysed: true);
+        NoteVersion dup = _repository.AddVersion(note, "1.0");
+        Milestone twin = Milestone.Create(keeper.Id, new DateOnly(2027, 1, 1), MilestoneType.Production, "IA", null);
+        Milestone mandatory = Milestone.Create(keeper.Id, new DateOnly(2027, 6, 1), MilestoneType.Mandatory, "IA", null);
+        _repository.Milestones.Add(twin);
+        _repository.Milestones.Add(mandatory);
+        Milestone corrected = AddManualWithExcerpt(dup, new DateOnly(2027, 3, 1), MilestoneType.Production, null);
+
+        await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(Force: true));
+
+        IReadOnlyList<Milestone> timeline = MilestoneTimeline.Effective(_repository.Versions, _repository.Milestones);
+        Assert.Equal([new DateOnly(2027, 3, 1), new DateOnly(2027, 6, 1)], timeline.Select(m => m.Date).ToArray());
+        Assert.Contains(corrected, timeline);
+    }
+
+    [Fact]
+    public async Task RunAsync_ManualMove_TwoAiMilestonesOfTheTypeAndNoExcerptMatch_SkipsGroupAndReports()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion keeper = _repository.AddVersion(note, "1.00", analysed: true);
+        NoteVersion dup = _repository.AddVersion(note, "1.0");
+        Milestone a = Milestone.Create(keeper.Id, new DateOnly(2027, 1, 1), MilestoneType.Production, "IA", "trecho a");
+        Milestone b = Milestone.Create(keeper.Id, new DateOnly(2027, 2, 1), MilestoneType.Production, "IA", "trecho b");
+        _repository.Milestones.Add(a);
+        _repository.Milestones.Add(b);
+        Milestone corrected = AddManualWithExcerpt(dup, new DateOnly(2027, 3, 1), MilestoneType.Production, "trecho c");
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(Force: true));
+
+        Assert.Equal(2, _repository.Versions.Count);
+        Assert.Equal(3, _repository.Milestones.Count);
+        Assert.Equal(dup.Id, corrected.NoteVersionId);
+        Assert.Equal(0, _repository.SaveCount);
+        CategoryMergeResult result = Assert.Single(summary.Categories);
+        Assert.Contains("não foi possível identificar o marco que a correção", Assert.Single(result.SkippedMerges));
+        Assert.True(summary.HasProblems);
+    }
+
+    [Fact]
+    public async Task RunAsync_ManualMove_KeeperHasSameTypeAndDate_ReceivesTheCorrectedDescription()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion keeper = _repository.AddVersion(note, "1.00", analysed: true);
+        NoteVersion dup = _repository.AddVersion(note, "1.0");
+        DateOnly date = new(2027, 1, 1);
+        Milestone kept = Milestone.Create(keeper.Id, date, MilestoneType.Production, "Descrição da IA", "trecho");
+        _repository.Milestones.Add(kept);
+        Milestone corrected = Milestone.Create(dup.Id, date, MilestoneType.Production, "x", "trecho");
+        corrected.Correct(date, MilestoneType.Production, "Descrição corrigida");
+        _repository.Milestones.Add(corrected);
+
+        await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(Force: true));
+
+        Assert.Same(kept, Assert.Single(_repository.Milestones));
+        Assert.Equal("Descrição corrigida", kept.Description);
+        Assert.True(kept.IsManuallyCorrected);
+        Assert.Equal(date, kept.Date);
+    }
+
+    [Fact]
+    public async Task RunAsync_ManualMove_KeeperHasManualOfSameTypeAndOtherDate_SkipsGroupEvenWithForce()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion keeper = _repository.AddVersion(note, "1.00", analysed: true);
+        NoteVersion dup = _repository.AddVersion(note, "1.0");
+        Milestone keeperManual = AddManualWithExcerpt(keeper, new DateOnly(2027, 1, 1), MilestoneType.Production, null);
+        Milestone dupManual = AddManualWithExcerpt(dup, new DateOnly(2027, 3, 1), MilestoneType.Production, null);
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(Force: true));
+
+        Assert.Equal(2, _repository.Versions.Count);
+        Assert.Equal(0, _repository.SaveCount);
+        Assert.Equal(keeper.Id, keeperManual.NoteVersionId);
+        Assert.Equal(dup.Id, dupManual.NoteVersionId);
+        CategoryMergeResult result = Assert.Single(summary.Categories);
+        Assert.Contains("marco manual", Assert.Single(result.SkippedMerges));
+        Assert.Equal(0, result.MergedVersions);
+        Assert.True(summary.HasProblems);
+    }
+
+    [Fact]
+    public async Task RunAsync_GroupSkippedWithoutForce_DoesNotStopAnotherGroup()
+    {
+        TechnicalNote a = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(a, "1.00", analysed: true);
+        NoteVersion blockedDup = _repository.AddVersion(a, "1.0");
+        _repository.AddManualMilestone(blockedDup, new DateOnly(2027, 1, 1), MilestoneType.Production);
+        TechnicalNote b = _repository.AddNote("NFE", "2026.002");
+        _repository.AddVersion(b, "2.00", analysed: true);
+        NoteVersion freeDup = _repository.AddVersion(b, "2.0");
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false);
+
+        Assert.Contains(blockedDup, _repository.Versions);
+        Assert.DoesNotContain(freeDup, _repository.Versions);
+        CategoryMergeResult result = Assert.Single(summary.Categories);
+        Assert.Single(result.SkippedMerges);
+        Assert.Equal(1, result.MergedVersions);
+    }
+
+    [Fact]
+    public async Task RunAsync_TransitiveChainAcrossTwoNotes_CollapsesIntoOneVersion()
+    {
+        TechnicalNote noteA = _repository.AddNote("NFE", "2026.001");
+        NoteVersion a1 = _repository.AddVersion(noteA, "1.0", HashX);
+        NoteVersion a2 = _repository.AddVersion(noteA, "1.00", analysed: true);
+        TechnicalNote noteB = _repository.AddNote("NFE", "2026.002");
+        NoteVersion b1 = _repository.AddVersion(noteB, "1.00", HashX);
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false);
+
+        Assert.Same(a2, Assert.Single(_repository.Versions));
+        Assert.DoesNotContain(a1, _repository.Versions);
+        Assert.DoesNotContain(b1, _repository.Versions);
+        Assert.DoesNotContain(noteB, _repository.Notes);
+        Assert.Contains(noteA, _repository.Notes);
+        Assert.Equal((2, 1), (summary.TotalMergedVersions, summary.TotalDeletedNotes));
+    }
+
+    [Fact]
+    public async Task RunAsync_MaxMergesZero_SkipsCategoryWithMerges_ButNotOneWithCanonicalizationOnly()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(note, "1.0", milestones: 1);
+        _repository.AddVersion(note, "1.00");
+        TechnicalNote lone = _repository.AddNote("CTE", "2026.001");
+        NoteVersion nonCanonical = _repository.AddVersion(lone, "v2.0");
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false, new DuplicateNotesMergeOptions(MaxMerges: 0));
+
+        Assert.Equal(3, _repository.Versions.Count);
+        Assert.Equal("2.00", nonCanonical.Version);
+        CategoryMergeResult nfe = Assert.Single(summary.Categories, c => c.CategoryCode == "NFE");
+        Assert.True(nfe.Skipped);
+        CategoryMergeResult cte = Assert.Single(summary.Categories, c => c.CategoryCode == "CTE");
+        Assert.False(cte.Skipped);
+        Assert.Equal(1, cte.Canonicalized);
+    }
+
+    [Fact]
+    public async Task RunAsync_AmbiguousVersions_AreGroupedByTheirCanonicalForm_AndNeverCollideWithOthers()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        NoteVersion same = _repository.AddVersion(note, "1.1", analysed: true);
+        NoteVersion alias = _repository.AddVersion(note, "v1.1");
+        NoteVersion tens = _repository.AddVersion(note, "1.10");
+        NoteVersion units = _repository.AddVersion(note, "1.01");
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: false);
+
+        Assert.DoesNotContain(alias, _repository.Versions);
+        Assert.Contains(same, _repository.Versions);
+        Assert.Contains(tens, _repository.Versions);
+        Assert.Contains(units, _repository.Versions);
+        Assert.Equal(1, summary.TotalMergedVersions);
+        Assert.False(summary.HasProblems);
+    }
+
+    [Fact]
+    public async Task RunAsync_Fake_RefusesTwoEqualVersionsOnTheSameNote()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(note, "1.00");
+        _repository.AddVersion(note, "1.00");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _repository.SaveChangesAsync());
+    }
+
+    [Fact]
+    public async Task RunAsync_Describe_ShowsHashPrefixesWhenPdfsDiffer()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(note, "1.00", HashX, analysed: true);
+        _repository.AddVersion(note, "1.0", HashY);
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: true);
+
+        string line = Assert.Single(Assert.Single(summary.Categories).Details, d => d.Contains("manter"));
+        Assert.Contains("PDFs diferentes", line);
+        Assert.Contains("aaaaaaaa", line);
+        Assert.Contains("bbbbbbbb", line);
+        Assert.DoesNotContain(new string('a', 20), line);
+    }
+
+    [Fact]
+    public async Task RunAsync_Describe_SameHash_DoesNotMentionDifferentPdfs()
+    {
+        TechnicalNote note = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(note, "1.00", HashX, analysed: true);
+        _repository.AddVersion(note, "1.0", HashX);
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: true);
+
+        string line = Assert.Single(Assert.Single(summary.Categories).Details, d => d.Contains("manter"));
+        Assert.DoesNotContain("PDFs diferentes", line);
+    }
+
+    [Fact]
+    public async Task RunAsync_Describe_CrossNoteShowsSurvivingNoteAndNullVersionAsSemVersao()
+    {
+        TechnicalNote keeperNote = _repository.AddNote("NFE", "2026.001");
+        _repository.AddVersion(keeperNote, null, HashX, analysed: true);
+        TechnicalNote dupNote = _repository.AddNote("NFE", "2026.002");
+        _repository.AddVersion(dupNote, null, HashX);
+
+        DuplicateNotesMergeSummary summary = await CreateService().RunAsync(dryRun: true);
+
+        string line = Assert.Single(Assert.Single(summary.Categories).Details, d => d.Contains("manter"));
+        Assert.Contains("sem versão", line);
+        Assert.Contains("permanece a NT 2026.001", line);
+        Assert.DoesNotContain("vnull", line);
     }
 }

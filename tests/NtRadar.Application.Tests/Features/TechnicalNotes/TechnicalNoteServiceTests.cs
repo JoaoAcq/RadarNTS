@@ -158,6 +158,8 @@ public class TechnicalNoteServiceTests
     [InlineData("1.00", "1.00")]
     [InlineData("1.10a", "1.10A")]
     [InlineData("1.00", " 1.00 ")]
+    [InlineData("1.0", "1.00")]
+    [InlineData("1.00", "v1.0")]
     [InlineData(null, null)]
     [InlineData(null, "  ")]
     public async Task AddVersionAsync_RepeatedVersion_ThrowsAndSavesNothing(string? existing, string? repeated)

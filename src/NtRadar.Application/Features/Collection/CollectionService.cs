@@ -22,6 +22,8 @@ namespace NtRadar.Application.Features.Collection;
 // T-702: NT/versão nova cujo PDF tem o mesmo SHA-256 de uma versão já gravada da categoria (ou criada antes no mesmo
 // lote) não é gravada: é a mesma publicação com número/versão escritos de outro jeito. Conta em DuplicateByHash e o log
 // diz com qual versão gravada casou; no lote, vale a primeira.
+// Limite conhecido: a publicação ignorada não é gravada, então o PDF é baixado de novo a cada varredura completa (o log
+// fica em Debug depois da contagem, para não repetir o aviso a cada execução).
 //
 // Revisão adiada (análise em andamento) e, T-305, qualquer gravação de versão conhecida recusada por alteração concorrente
 // (token xmin) contam em Deferred: o Worker força a varredura completa na próxima execução.
@@ -257,7 +259,7 @@ public sealed class CollectionService(
             tally.DuplicateByHash++;
             if (sameHash is not null)
             {
-                logger.LogInformation(
+                logger.LogDebug(
                     "Fonte {SourceName}: NT {Number} versão {Version} ignorada: o PDF é idêntico ao da NT {MatchNumber} versão {MatchVersion} já gravada.",
                     tally.SourceName,
                     publication.Number,
@@ -267,7 +269,7 @@ public sealed class CollectionService(
             }
             else
             {
-                logger.LogInformation(
+                logger.LogDebug(
                     "Fonte {SourceName}: NT {Number} versão {Version} ignorada: o PDF é idêntico ao de outra publicação deste lote.",
                     tally.SourceName,
                     publication.Number,

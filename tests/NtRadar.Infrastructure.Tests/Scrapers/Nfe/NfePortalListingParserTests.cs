@@ -253,6 +253,19 @@ public sealed class NfePortalListingParserTests
         Assert.Empty(listing.Publications);
     }
 
+    // Datas e números soltos no título ("v 2026-01", "01-10-2026") nunca viram versão (T-701, revisão)
+    [Theory]
+    [InlineData("Nota Técnica 2026.008 - atualizada v 2026-01 - Publicada em 01/10/2026")]
+    [InlineData("Nota Técnica 2026.008 - 2026-10 - Publicada em 01/10/2026")]
+    public void Parse_DatesInTitle_DoNotBecomeVersions(string title)
+    {
+        var html = Listing(Entry(title));
+
+        var listing = NfePortalListingParser.ParseListing(html, BaseUri);
+
+        Assert.Null(Assert.Single(listing.Publications).Version);
+    }
+
     [Fact]
     public void Parse_DescriptionStopsAtNextLink()
     {

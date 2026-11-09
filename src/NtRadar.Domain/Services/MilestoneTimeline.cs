@@ -75,7 +75,8 @@ public static class MilestoneTimeline
     }
 
     // Duas versões com o mesmo número deixariam a escolha da vigente ambígua (o detector da T-204 não as registra)
-    // Version já vem em minúsculas da NoteVersion; duas versões nulas também contam como repetidas
+    // Version já vem na forma canônica da NoteVersion (NoteVersionNumber.Canonicalize: "1.0" e "v1.00" são a mesma);
+    // duas versões nulas também contam como repetidas
     private static void EnsureUniqueVersions(List<NoteVersion> versions)
     {
         if (versions.Select(version => version.Version).Distinct(StringComparer.Ordinal).Count() != versions.Count)

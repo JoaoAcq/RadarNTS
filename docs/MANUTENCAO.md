@@ -72,10 +72,18 @@ Como funciona:
 
 1. **Versão canônica:** toda versão cujo texto difere da forma canônica (`NoteVersionNumber.Canonicalize`, ex.: `1.0` ->
    `1.00`, `v1.02B` -> `1.02b`) é regravada. Hash do PDF e análise não são tocados.
+   Só o minor zero é completado (`1.0` -> `1.00`); um minor de um dígito diferente de zero (`1.1`, `1.4`) fica como está,
+   porque é ambíguo (na NF-e o minor anda de dez em dez, em CT-e/NFS-e de um em um): nunca se adivinha (a forma canônica de `1.1`
+   nunca colide com `1.01` nem `1.10`). Uma versão solta só é regravada se nenhuma outra versão da mesma NT já tem o texto
+   canônico (índice único); senão é relatada.
 2. **Duplicatas da mesma versão:** (a) mesma NT e mesma versão canônica; (b) mesmo hash de PDF (não nulo) na
    categoria, em NTs ou versões diferentes. Em cada grupo **fica** a versão com análise concluída, senão a com mais
    marcos, senão a mais antiga. Os marcos manuais da duplicata passam para a mantida se ela não tem marco do mesmo tipo e
-   data; as análises, os marcos e a versão da duplicata são apagados.
+   data; ao passar, o marco **não manual** da mantida que corresponde ao corrigido (mesmo tipo e mesmo trecho de origem, ou
+   o único marco do tipo) é apagado, para o Cronograma mostrar só a data corrigida. Se a mantida já tem um marco **manual**
+   do mesmo tipo com outra data, o grupo inteiro é ignorado e relatado, mesmo com `--force` (resolva à mão). O mesmo vale quando a mantida tem 2+ marcos da IA do tipo e nenhum casa pelo trecho ("não foi possível identificar o marco que a correção substitui"). Se a mantida já tem marco do mesmo tipo e data, ele recebe a descrição corrigida. As análises, os
+   marcos e a versão da duplicata são apagados. Quando os PDFs do grupo têm hashes diferentes, a linha do grupo traz
+   `PDFs diferentes` e o começo de cada hash; sem versão aparece `sem versão`; em junção entre NTs a linha diz qual NT permanece.
 3. **NT duplicada:** se a NT da duplicata ficou sem versões, os acompanhamentos vão para a NT mantida (se o usuário já
    acompanha as duas, vale o status da mantida e só as anotações passam) e a NT vazia é apagada. Uma NT que ainda tem
    versões nunca é apagada.
@@ -83,7 +91,8 @@ Como funciona:
    - mais junções (versões duplicadas) que o limite (padrão **20**, `--max-merges N`): a categoria inteira é ignorada,
      sem alterar nada, e o motivo é impresso;
    - sem `--force`, é ignorada (e listada no resumo) a junção em que a duplicata tem **marcos manuais** ou em que um
-     usuário acompanha a NT duplicada **e** a mantida. `--force` libera só isso; não contorna o limite.
+     usuário acompanha a NT duplicada **e** a mantida. `--force` libera só isso; não contorna o limite nem o conflito de
+     marco manual na mantida (ver item 2).
 5. Um `SaveChanges` por grupo; a falha de um grupo não interrompe os demais.
 
 O resumo traz, por categoria, o que foi planejado (versões a regravar, a juntar e NTs vazias a apagar), o que foi
@@ -109,7 +118,20 @@ dotnet run --project src/NtRadar.Web --no-launch-profile -- --maintenance:merge-
 | `--max-merges N` (ou `--max-merges=N`) | limite de versões duplicadas por categoria (padrão 20) |
 | `--force` | permite juntar com marcos manuais na duplicata ou acompanhamentos de usuários a juntar |
 
-Rode sempre o `--dry-run` primeiro e confira a lista; a remoção é definitiva, faça backup do banco antes.
+Antes de rodar de verdade:
+
+1. **Pare o Worker** (container `Worker.Host`, ou o Coletor/Analisador quando rodam dentro da Web) durante a junção:
+   uma coleta ou análise concorrente pode gravar nas mesmas versões e recriar a duplicata ou causar conflito.
+2. **Faça backup** do banco (a remoção é definitiva), por exemplo:
+
+```bash
+pg_dump --host <host> --port <porta> --username <usuario> --format custom --file radarnts-antes-da-juncao.dump <banco>
+```
+
+3. Rode o `--dry-run` e confira a lista; só então rode sem ele. Suba o Worker de novo ao terminar.
+
+Limite conhecido: uma publicação ignorada na coleta por ter o mesmo PDF de uma versão já gravada não é gravada, então o PDF
+é baixado de novo a cada varredura completa.
 
 Código de saída: `0` tudo certo; `2` categoria ou junção ignorada, ou algum grupo falhou (confira o resumo); `1` falha
 inesperada ou argumento inválido (ex.: `--max-merges` sem número).

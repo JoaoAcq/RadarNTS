@@ -153,6 +153,14 @@ internal sealed class FakeDuplicateNotesRepository : IDuplicateNotesRepository, 
             throw new InvalidOperationException("falha simulada");
         }
 
+        // Índice único (NT, Version) do banco, com nulos iguais (AreNullsDistinct false): recusa a gravação inteira
+        HashSet<NoteVersion> removing = _pending.OfType<NoteVersion>().ToHashSet();
+        if (Versions.Where(v => !removing.Contains(v)).GroupBy(v => (v.TechnicalNoteId, v.Version)).Any(g => g.Count() > 1))
+        {
+            _pending.Clear();
+            throw new InvalidOperationException("índice único (NT, versão) violado");
+        }
+
         foreach (object item in _pending)
         {
             switch (item)

@@ -49,7 +49,7 @@ internal static partial class DfeYearListingReader
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex TitleRegex();
 
-    [GeneratedRegex(@"(?<![A-Za-z])v[.\-]?\s*(?<version>\d+[.\-]\d+(?:\.\d+)*[a-z]?)(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"(?<![A-Za-z])v[.\-]?\s*(?<version>\d{1,2}(?!\d)[.\-]\d+(?:\.\d+)*[a-z]?)(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex VersionRegex();
 
     [GeneratedRegex(@"(?<![A-Za-z])v(?:\.|\d|ers[aã]o)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
