@@ -1,10 +1,12 @@
+using NtRadar.Domain.Common;
+
 namespace NtRadar.Application.Features.Collection;
 
 // Detector de NT/versão nova (T-204): lógica pura, sem I/O
 //
 // Chave de identidade de uma versão = (CategoryCode, Number, Version):
 // - CategoryCode e Number comparados sem diferenciar maiúsculas ("NTC 2025.001" é distinto de "2025.001");
-// - Version comparada sem diferenciar maiúsculas (normalizada para minúsculas, como NoteVersion grava no domínio);
+// - Version comparada na forma canônica (NoteVersionNumber.Canonicalize, a mesma que NoteVersion grava: "1.0" = "v1.00");
 //   Version nula é um valor válido (igual apenas a outra nula).
 //
 // Fluxo usado pela coleta (CollectionService, T-205; o hash só existe depois do download):
@@ -109,12 +111,12 @@ public static class VersionChangeDetector
         }
     }
 
-    // Chave da versão: NoteKey + versão em minúsculas (nula é um valor válido)
+    // Chave da versão: NoteKey + versão canônica (nula é um valor válido)
     private readonly record struct VersionKey(NoteKey Note, string? Version)
     {
         public static VersionKey From(string categoryCode, string number, string? version)
         {
-            return new VersionKey(NoteKey.From(categoryCode, number), version?.ToLowerInvariant());
+            return new VersionKey(NoteKey.From(categoryCode, number), NoteVersionNumber.Canonicalize(version));
         }
     }
 }

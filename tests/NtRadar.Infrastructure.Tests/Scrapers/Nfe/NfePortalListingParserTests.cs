@@ -124,6 +124,10 @@ public sealed class NfePortalListingParserTests
     [InlineData("Nota Técnica NT2023.002_v1.02 - Publicada em 27/10/2026", "2023.002", "1.02")]
     [InlineData("Nota Técnica NFC-e 2014.003 - v.1.02 - Publicada em 12/01/2015", "NFCE 2014.003", "1.02")]
     [InlineData("Nota Técnica NFC-e 2014.001 - Publicada em 20/08/2014", "NFCE 2014.001", null)]
+    [InlineData("Nota Técnica 2026.003 v.1.0 - Publicada em 01/10/2026", "2026.003", "1.00")]
+    [InlineData("Nota Técnica 2026.003 v-1.02 - Publicada em 01/10/2026", "2026.003", "1.02")]
+    [InlineData("Nota Técnica 2026.003 v1-02B - Publicada em 01/10/2026", "2026.003", "1.02b")]
+    [InlineData("Nota Técnica 2026.003 V.2.0 - Publicada em 01/10/2026", "2026.003", "2.00")]
     public void Parse_TitleVariants_AreRecognized(string title, string number, string? version)
     {
         var item = Assert.Single(NfePortalListingParser.Parse(Listing(Entry(title)), BaseUri));

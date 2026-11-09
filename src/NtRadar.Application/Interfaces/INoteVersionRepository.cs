@@ -18,6 +18,10 @@ public interface INoteVersionRepository
     // categoryCodes já normalizados em maiúsculas, como Category grava
     Task<IReadOnlyList<KnownNoteVersion>> ListKnownAsync(IReadOnlyCollection<string> categoryCodes, CancellationToken cancellationToken = default);
 
+    // Versão já gravada, de qualquer NT da categoria, cujo PDF tem este SHA-256 (T-702); nula se não houver
+    // categoryCode em maiúsculas, como Category grava; havendo mais de uma, devolve a publicada primeiro (Id como desempate)
+    Task<KnownNoteVersion?> FindByHashAsync(string categoryCode, string sha256, CancellationToken cancellationToken = default);
+
     // Retrato (só leitura) das versões com análise Pending (novas, revisadas ou marcadas para reanálise), menos tentativas
     // (AnalysisAttempts) primeiro e depois as publicadas mais recentemente, no máximo limit; a análise (T-303) recarrega
     // cada versão por GetByIdAsync

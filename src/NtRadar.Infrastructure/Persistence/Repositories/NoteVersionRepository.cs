@@ -51,6 +51,31 @@ public sealed class NoteVersionRepository(NtRadarDbContext context) : INoteVersi
             .ToListAsync(cancellationToken);
     }
 
+    // T-702: versão gravada da categoria com o mesmo hash de PDF (índice em pdf_sha256); a mais antiga primeiro, Id como desempate
+    public async Task<KnownNoteVersion?> FindByHashAsync(string categoryCode, string sha256, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(categoryCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sha256);
+
+        string hash = sha256.ToLowerInvariant();
+        return await (
+                from version in context.NoteVersions.AsNoTracking()
+                join note in context.TechnicalNotes.AsNoTracking() on version.TechnicalNoteId equals note.Id
+                join category in context.Categories.AsNoTracking() on note.CategoryId equals category.Id
+                where category.Code == categoryCode && version.PdfSha256 == hash
+                orderby version.PublishedOn, version.Id
+                select new KnownNoteVersion(
+                    category.Code,
+                    note.Number,
+                    version.Version,
+                    version.PdfSha256,
+                    version.PdfUrl,
+                    version.PublishedOn,
+                    note.Id,
+                    version.Id))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     // Análise (T-303): retrato das versões Pending com a identificação da NT, menos tentativas primeiro (uma versão que
     // falha de forma transitória não trava a fila), depois as publicadas mais recentemente (Id como desempate estável); sem rastreamento, a análise recarrega cada versão por GetByIdAsync
     public async Task<IReadOnlyList<PendingAnalysis>> ListPendingAnalysisAsync(int limit, CancellationToken cancellationToken = default)

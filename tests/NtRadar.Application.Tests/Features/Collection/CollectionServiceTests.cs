@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using NtRadar.Application.Common;
 using NtRadar.Application.Features.Collection;
@@ -497,5 +498,109 @@ public class CollectionServiceTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.RunAsync(Options(), cancellation.Token));
         Assert.Equal(0, next.Calls);
+    }
+
+    // T-702: mesmo PDF (hash) já gravado sob outro número/versão não vira NT/versão nova
+    [Fact]
+    public async Task RunAsync_NewVersionWithHashOfStoredVersionOfAnotherNote_IsDuplicateByHash()
+    {
+        SeedVersion(number: "2026.001", version: "1.01");
+        Uri sameContentUrl = new("https://example.com/copia.pdf");
+        _downloader.Serve(sameContentUrl, Encoding.ASCII.GetString(FakePdfDownloader.DefaultContent(PdfUrl)));
+        CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication(number: "2026.002", version: "1.0", pdfUrl: sameContentUrl)));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        Assert.Single(_store.Notes);
+        Assert.Single(_store.Versions);
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(1, source.DuplicateByHash);
+        Assert.Equal(0, source.NewNotes);
+        Assert.Equal(0, source.NewVersions);
+        Assert.Equal(0, source.Failures);
+    }
+
+    [Fact]
+    public async Task RunAsync_NewVersionWithHashOfSameNoteVersion_IsDuplicateByHash()
+    {
+        SeedVersion(version: "1.01");
+        Uri sameContentUrl = new("https://example.com/v1-1.pdf");
+        _downloader.Serve(sameContentUrl, Encoding.ASCII.GetString(FakePdfDownloader.DefaultContent(PdfUrl)));
+        CollectionService service = CreateService(FakeScraper.Returning("nfe", Publication(version: "1.10", pdfUrl: sameContentUrl)));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        Assert.Single(_store.Versions);
+        Assert.Equal(1, Assert.Single(summary.Sources).DuplicateByHash);
+    }
+
+    [Fact]
+    public async Task RunAsync_SameHashInOtherCategory_IsNotDuplicate()
+    {
+        _store.SeedCategory("CTE", "CT-e");
+        SeedVersion();
+        Uri sameContentUrl = new("https://example.com/cte.pdf");
+        _downloader.Serve(sameContentUrl, Encoding.ASCII.GetString(FakePdfDownloader.DefaultContent(PdfUrl)));
+        CollectionService service = CreateService(FakeScraper.Returning("cte", Publication(category: "CTE", pdfUrl: sameContentUrl)));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        Assert.Equal(2, _store.Versions.Count);
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(0, source.DuplicateByHash);
+        Assert.Equal(1, source.NewNotes);
+    }
+
+    [Fact]
+    public async Task RunAsync_SameHashTwiceInBatch_KeepsOnlyTheFirst()
+    {
+        Uri firstUrl = new("https://example.com/a.pdf");
+        Uri secondUrl = new("https://example.com/b.pdf");
+        _downloader.Serve(firstUrl, "%PDF-1.4 mesmo");
+        _downloader.Serve(secondUrl, "%PDF-1.4 mesmo");
+        CollectionService service = CreateService(FakeScraper.Returning(
+            "nfe",
+            Publication(number: "2026.010", version: "1.0", pdfUrl: firstUrl),
+            Publication(number: "2026.011", version: "1.00", pdfUrl: secondUrl)));
+
+        CollectionSummary summary = await service.RunAsync(Options());
+
+        TechnicalNote note = Assert.Single(_store.Notes);
+        Assert.Equal("2026.010", note.Number);
+        Assert.Single(_store.Versions);
+        SourceCollectionResult source = Assert.Single(summary.Sources);
+        Assert.Equal(1, source.NewNotes);
+        Assert.Equal(1, source.DuplicateByHash);
+    }
+
+    [Fact]
+    public async Task RunAsync_DuplicateByHash_LogsTheMatchedStoredVersion()
+    {
+        SeedVersion(number: "2026.001", version: "1.01");
+        Uri sameContentUrl = new("https://example.com/copia.pdf");
+        _downloader.Serve(sameContentUrl, Encoding.ASCII.GetString(FakePdfDownloader.DefaultContent(PdfUrl)));
+        ListLogger logger = new();
+        CollectionService service = new([FakeScraper.Returning("nfe", Publication(number: "2026.002", version: "1.0", pdfUrl: sameContentUrl))],
+            _downloader, _store, _store, _store, _store, logger);
+
+        await service.RunAsync(Options());
+
+        string message = Assert.Single(logger.Messages, m => m.Contains("idêntico"));
+        Assert.Contains("2026.001", message);
+        Assert.Contains("1.01", message);
+    }
+
+    private sealed class ListLogger : Microsoft.Extensions.Logging.ILogger<CollectionService>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Messages.Add(formatter(state, exception));
+        }
     }
 }

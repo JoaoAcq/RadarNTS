@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Domain.Common;
 using NtRadar.Infrastructure.Scrapers.Common;
 
 namespace NtRadar.Infrastructure.Scrapers.Nfse;
@@ -229,7 +230,7 @@ public static partial class NfsePortalListingParser
     private static string? Version(string text)
     {
         var match = VersionRegex().Match(text);
-        return match.Success ? $"{match.Groups["major"].Value}.{match.Groups["minor"].Value}" : null;
+        return match.Success ? NoteVersionNumber.Canonicalize($"{match.Groups["major"].Value}.{match.Groups["minor"].Value}") : null;
     }
 
     private static DateOnly? TitleDate(string text)

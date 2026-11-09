@@ -222,6 +222,28 @@ internal sealed class InMemoryStore :
         return Task.FromResult<IReadOnlyList<KnownNoteVersion>>(known);
     }
 
+    Task<KnownNoteVersion?> INoteVersionRepository.FindByHashAsync(string categoryCode, string sha256, CancellationToken cancellationToken)
+    {
+        KnownNoteVersion? found = (
+                from version in Versions
+                join note in Notes on version.TechnicalNoteId equals note.Id
+                join category in Categories on note.CategoryId equals category.Id
+                where category.Code == categoryCode && version.PdfSha256 == sha256
+                orderby version.PublishedOn, version.Id
+                select new KnownNoteVersion(
+                    category.Code,
+                    note.Number,
+                    version.Version,
+                    version.PdfSha256,
+                    version.PdfUrl,
+                    version.PublishedOn,
+                    note.Id,
+                    version.Id))
+            .FirstOrDefault();
+
+        return Task.FromResult(found);
+    }
+
     Task<Milestone?> IMilestoneRepository.GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         return Task.FromResult(Load(Milestones.SingleOrDefault(milestone => milestone.Id == id)));

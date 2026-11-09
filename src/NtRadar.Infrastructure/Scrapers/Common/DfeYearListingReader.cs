@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Domain.Common;
 
 namespace NtRadar.Infrastructure.Scrapers.Common;
 
@@ -48,7 +49,7 @@ internal static partial class DfeYearListingReader
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex TitleRegex();
 
-    [GeneratedRegex(@"(?<![A-Za-z])v\.?\s*(?<version>\d+\.\d+[a-z]?)(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    [GeneratedRegex(@"(?<![A-Za-z])v[.\-]?\s*(?<version>\d+[.\-]\d+(?:\.\d+)*[a-z]?)(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex VersionRegex();
 
     [GeneratedRegex(@"(?<![A-Za-z])v(?:\.|\d|ers[aã]o)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
@@ -216,7 +217,7 @@ internal static partial class DfeYearListingReader
 
             var rest = match.Groups["rest"].Value;
             var versionMatch = VersionRegex().Match(rest);
-            var version = versionMatch.Success ? versionMatch.Groups["version"].Value : null;
+            var version = versionMatch.Success ? NoteVersionNumber.Canonicalize(versionMatch.Groups["version"].Value) : null;
             if (version is null && VersionMarkerRegex().IsMatch(rest))
             {
                 // Há indicação de versão em formato não reconhecido: melhor descartar do que gravar sem versão

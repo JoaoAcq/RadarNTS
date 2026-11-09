@@ -34,6 +34,9 @@ public sealed class NoteVersionConfiguration : IEntityTypeConfiguration<NoteVers
         builder.Property(version => version.AnalysisAttempts).IsRequired();
         builder.Property(version => version.RequiresMilestoneReview).IsRequired();
 
+        // T-702: o coletor procura versões já gravadas pelo hash do PDF (não único: cadastros antigos podem repetir)
+        builder.HasIndex(version => version.PdfSha256);
+
         // Restrict: versões são histórico; apagar uma NT com versões precisa ser explícito
         builder.HasOne<TechnicalNote>()
             .WithMany()

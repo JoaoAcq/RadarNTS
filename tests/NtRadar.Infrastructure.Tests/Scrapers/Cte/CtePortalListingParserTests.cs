@@ -82,6 +82,8 @@ public sealed class CtePortalListingParserTests
     [InlineData("Nota Técnica CTe - Nota_Técnica_2025_001 - RTC_v1.08a - Publicada em 01/10/2026", "2025.001", "1.08a")]
     [InlineData("Nota Técnica CT-e - Nota_Técnica_2026_001 - RTC_v1.14 - Publicada em 01/10/2026", "2026.001", "1.14")]
     [InlineData("Nota Técnica 2024.001 - v.1.04 - Publicada em 01/10/2026", "2024.001", "1.04")]
+    [InlineData("Nota Técnica 2024.002 - v.1.4 - Publicada em 01/10/2026", "2024.002", "1.04")]
+    [InlineData("Nota Técnica 2024.003 - V.2.0B - Publicada em 01/10/2026", "2024.003", "2.00b")]
     [InlineData("Nota Técnica 2023.001 v.1.01 (Publicada em 01/10/2026)", "2023.001", "1.01")]
     public void ParseListing_TitleFormats_AreNormalized(string title, string number, string version)
     {

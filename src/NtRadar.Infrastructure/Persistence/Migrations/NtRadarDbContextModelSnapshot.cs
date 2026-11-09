@@ -417,6 +417,9 @@ namespace NtRadar.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_note_version");
 
+                    b.HasIndex("PdfSha256")
+                        .HasDatabaseName("ix_note_version_pdf_sha256");
+
                     b.HasIndex("TechnicalNoteId", "Version")
                         .IsUnique()
                         .HasDatabaseName("ix_note_version_technical_note_id_version");

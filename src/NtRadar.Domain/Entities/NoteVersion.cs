@@ -5,8 +5,8 @@ namespace NtRadar.Domain.Entities;
 
 // Versão publicada de uma NT (PDF próprio, análise e marcos próprios)
 // Version nula é válida (portal sem versão); PdfSha256 nulo indica cadastro manual sem o PDF baixado
-// Version é gravada em minúsculas; a chave do VersionChangeDetector (Application) usa a mesma normalização,
-// então "1.10A" e "1.10a" são a mesma versão nos dois lados
+// Version é gravada na forma canônica (NoteVersionNumber.Canonicalize: "M.mm" + sufixo em minúsculas, T-701);
+// a chave do VersionChangeDetector (Application) usa a mesma função, então "1.10A", "v1.10a" e "1.10a" são a mesma versão
 public sealed class NoteVersion : Entity
 {
     // Construtor para o EF Core (T-103)
@@ -55,7 +55,7 @@ public sealed class NoteVersion : Entity
     {
         return new NoteVersion(
             Guard.NotEmpty(technicalNoteId, "NT da versão"),
-            Guard.OptionalText(version)?.ToLowerInvariant(),
+            NoteVersionNumber.Canonicalize(version),
             Guard.NotDefault(publishedOn, "Data de publicação"),
             Guard.AbsoluteUri(pdfUrl, "URL do PDF"),
             pdfSha256 is null ? null : Guard.Sha256(pdfSha256, "Hash do PDF"));

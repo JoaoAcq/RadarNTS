@@ -1,0 +1,62 @@
+using System.Text.RegularExpressions;
+
+namespace NtRadar.Domain.Common;
+
+// Forma canônica da versão de uma NT (T-701), usada pelo domínio (NoteVersion.Create), pelos scrapers e pela chave
+// do VersionChangeDetector, para que "1.0", "v1.00", "V.1.0" e "1-00" sejam a mesma versão.
+//
+// Regras: minúsculas; sem prefixo ("v", "v.", "v-", "_v", "versão"); separador "." (aceita "-" e "_" entre as partes);
+// sem zeros à esquerda; com duas partes a segunda tem pelo menos dois dígitos ("M.mm"): "1.0" -> "1.00", "2.0" -> "2.00";
+// um dígito de minor vale o próprio número ("1.1" -> "1.01"), como nos portais ("1.10" e "1.02" já vêm com dois dígitos);
+// três ou mais partes ("1.10.1") só perdem os zeros à esquerda de cada parte; sufixo de uma letra é mantido em minúscula
+// ("1.02B" -> "1.02b"). Em branco -> null; texto fora do padrão volta aparado e em minúsculas (comportamento anterior).
+public static partial class NoteVersionNumber
+{
+    [GeneratedRegex(
+        @"^[_\s]*(?:v(?:ers[aã]o)?[.\-_\s]*)?(?<parts>\d+(?:[.\-_]\d+)+)\s*(?<suffix>[a-z])?$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
+    private static partial Regex VersionRegex();
+
+    public static string? Canonicalize(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return null;
+        }
+
+        string trimmed = version.Trim();
+        Match match;
+        try
+        {
+            match = VersionRegex().Match(trimmed);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return trimmed.ToLowerInvariant();
+        }
+
+        if (!match.Success)
+        {
+            return trimmed.ToLowerInvariant();
+        }
+
+        string[] parts = match.Groups["parts"].Value
+            .Split(['.', '-', '_'])
+            .Select(StripLeadingZeros)
+            .ToArray();
+        if (parts.Length == 2 && parts[1].Length < 2)
+        {
+            parts[1] = parts[1].PadLeft(2, '0');
+        }
+
+        string suffix = match.Groups["suffix"].Success ? match.Groups["suffix"].Value.ToLowerInvariant() : string.Empty;
+        return string.Join('.', parts) + suffix;
+    }
+
+    private static string StripLeadingZeros(string digits)
+    {
+        string stripped = digits.TrimStart('0');
+        return stripped.Length == 0 ? "0" : stripped;
+    }
+}

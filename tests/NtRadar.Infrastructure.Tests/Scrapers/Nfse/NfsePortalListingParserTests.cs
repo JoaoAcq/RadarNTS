@@ -56,7 +56,7 @@ public sealed class NfsePortalListingParserTests
 
         // Título "Nota Técnica SE/CGNFS-e nº 007, de 7 de fevereiro de 2026" (com descrição); versão vem do nome do arquivo (v1-0)
         var nt007 = Assert.Single(publications, p => p.Number == "CGNFSE 007");
-        Assert.Equal("1.0", nt007.Version);
+        Assert.Equal("1.00", nt007.Version);
         Assert.Equal(new DateOnly(2026, 2, 7), nt007.PublishedOn);
         Assert.Equal("Nota Técnica SE/CGNFS-e nº 007, de 7 de fevereiro de 2026", nt007.Title);
         Assert.Equal(new Uri(Base + "nt-007-se-cgnfse-v1-0.pdf/@@download/file"), nt007.PdfUrl);
@@ -96,7 +96,7 @@ public sealed class NfsePortalListingParserTests
 
         // "NT 009- SE-CGNFSe - V1.0"
         var nt009 = Assert.Single(listing.Publications, p => p.Number == "CGNFSE 009");
-        Assert.Equal("1.0", nt009.Version);
+        Assert.Equal("1.00", nt009.Version);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class NfsePortalListingParserTests
         Assert.Equal((9, 8, 0, 0), (listing.EntryCount, listing.ExcludedByTypeCount, listing.DuplicateCount, listing.SkippedCount));
         var note = Assert.Single(listing.Publications);
         Assert.Equal("CGNFSE 004", note.Number);
-        Assert.Equal("2.0", note.Version);
+        Assert.Equal("2.00", note.Version);
         Assert.Equal(new DateOnly(2025, 12, 10), note.PublishedOn);
     }
 
@@ -190,7 +190,7 @@ public sealed class NfsePortalListingParserTests
     [Theory]
     [InlineData("Nota-Técnica-009-SE-CGNFS-e-v-1.01.pdf", "x.pdf", "1.01")]
     [InlineData("NT 008 DANFSe v1-02", "x.pdf", "1.02")]
-    [InlineData("Nota Técnica SE/CGNFS-e nº 004 versão 2.0, de 10 de dezembro de 2025", "x.pdf", "2.0")]
+    [InlineData("Nota Técnica SE/CGNFS-e nº 004 versão 2.0, de 10 de dezembro de 2025", "x.pdf", "2.00")]
     [InlineData("Nota Técnica SE/CGNFS-e nº 006 - Leiaute - versão 1.00.pdf", "x.pdf", "1.00")]
     [InlineData("NT 009 SE-CGNFSe", "nt-009-se-cgnfse-v1-03.pdf", "1.03")]
     [InlineData("NT 009 SE-CGNFSe", "nt-009-se-cgnfse.pdf", null)]

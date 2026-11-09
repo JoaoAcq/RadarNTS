@@ -19,6 +19,10 @@ namespace NtRadar.Application.Features.Collection;
 //
 // Numa versão já gravada, os dados da listagem (data/URL) são validados antes de Revise/SetPdfHash
 // (NoteVersion.EnsureValidPublication), para que nenhuma recusa deixe a entidade rastreada alterada pela metade.
+// T-702: NT/versão nova cujo PDF tem o mesmo SHA-256 de uma versão já gravada da categoria (ou criada antes no mesmo
+// lote) não é gravada: é a mesma publicação com número/versão escritos de outro jeito. Conta em DuplicateByHash e o log
+// diz com qual versão gravada casou; no lote, vale a primeira.
+//
 // Revisão adiada (análise em andamento) e, T-305, qualquer gravação de versão conhecida recusada por alteração concorrente
 // (token xmin) contam em Deferred: o Worker força a varredura completa na próxima execução.
 public sealed class CollectionService(
@@ -101,6 +105,9 @@ public sealed class CollectionService(
             noteIds.TryAdd(NoteKey(version.CategoryCode, version.Number), version.TechnicalNoteId);
         }
 
+        // Hashes já gravados/criados neste lote por categoria (T-702): o segundo PDF idêntico não é gravado
+        HashSet<(string CategoryCode, string Sha256)> batchHashes = [];
+
         // Classificação com o código normalizado, para casar com as versões conhecidas e com o dicionário de categorias
         IEnumerable<CollectedPublication> normalized = accepted.Select(publication =>
             publication with { CategoryCode = NormalizeCode(publication.CategoryCode) });
@@ -112,7 +119,7 @@ public sealed class CollectionService(
             CollectedPublication publication = classification.Publication;
             try
             {
-                await ProcessAsync(classification, knownCategories[publication.CategoryCode], noteIds, options, tally, cancellationToken);
+                await ProcessAsync(classification, knownCategories[publication.CategoryCode], noteIds, batchHashes, options, tally, cancellationToken);
             }
             catch (Exception exception) when (!IsCallerCancellation(exception, cancellationToken))
             {
@@ -131,6 +138,7 @@ public sealed class CollectionService(
         PublicationClassification classification,
         Category category,
         Dictionary<(string CategoryCode, string Number), Guid> noteIds,
+        HashSet<(string CategoryCode, string Sha256)> batchHashes,
         CollectionRunOptions options,
         SourceTally tally,
         CancellationToken cancellationToken)
@@ -156,7 +164,7 @@ public sealed class CollectionService(
         {
             case VersionChange.NewNote:
             case VersionChange.NewVersion:
-                await RecordNewVersionAsync(publication, category, pdf.Sha256, noteIds, tally, cancellationToken);
+                await RecordNewVersionAsync(publication, category, pdf.Sha256, noteIds, batchHashes, tally, cancellationToken);
                 break;
 
             case VersionChange.HashRecorded:
@@ -234,9 +242,41 @@ public sealed class CollectionService(
         Category category,
         string sha256,
         Dictionary<(string CategoryCode, string Number), Guid> noteIds,
+        HashSet<(string CategoryCode, string Sha256)> batchHashes,
         SourceTally tally,
         CancellationToken cancellationToken)
     {
+        // T-702: mesmo PDF já gravado na categoria (ou criado antes neste lote) = mesma versão; não cria nada
+        string hash = sha256.ToLowerInvariant();
+        (string, string) hashKey = (NormalizeCode(category.Code), hash);
+        KnownNoteVersion? sameHash = batchHashes.Contains(hashKey)
+            ? null
+            : await versions.FindByHashAsync(hashKey.Item1, hash, cancellationToken);
+        if (sameHash is not null || batchHashes.Contains(hashKey))
+        {
+            tally.DuplicateByHash++;
+            if (sameHash is not null)
+            {
+                logger.LogInformation(
+                    "Fonte {SourceName}: NT {Number} versão {Version} ignorada: o PDF é idêntico ao da NT {MatchNumber} versão {MatchVersion} já gravada.",
+                    tally.SourceName,
+                    publication.Number,
+                    publication.Version,
+                    sameHash.Number,
+                    sameHash.Version);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "Fonte {SourceName}: NT {Number} versão {Version} ignorada: o PDF é idêntico ao de outra publicação deste lote.",
+                    tally.SourceName,
+                    publication.Number,
+                    publication.Version);
+            }
+
+            return;
+        }
+
         (string, string) key = NoteKey(category.Code, publication.Number);
         TechnicalNote? newNote = null;
         if (!noteIds.TryGetValue(key, out Guid noteId))
@@ -254,6 +294,7 @@ public sealed class CollectionService(
 
         versions.Add(version);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        batchHashes.Add(hashKey);
 
         if (newNote is not null)
         {
@@ -355,11 +396,13 @@ public sealed class CollectionService(
 
         public int Failures { get; set; }
 
+        public int DuplicateByHash { get; set; }
+
         public string? Error { get; set; }
 
         public SourceCollectionResult ToResult()
         {
-            return new SourceCollectionResult(SourceName, Collected, NewNotes, NewVersions, Revised, HashRecorded, Unchanged, Skipped, Deferred, Failures, Error);
+            return new SourceCollectionResult(SourceName, Collected, NewNotes, NewVersions, Revised, HashRecorded, Unchanged, Skipped, Deferred, Failures, Error, DuplicateByHash);
         }
     }
 }

@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
 using NtRadar.Application.Features.Collection;
+using NtRadar.Domain.Common;
 using NtRadar.Infrastructure.Scrapers.Common;
 
 namespace NtRadar.Infrastructure.Scrapers.Nfe;
@@ -51,7 +52,7 @@ public static partial class NfePortalListingParser
     //   "Nota Técnica NT2023.002_v1.02 - Publicada em 27/10/2026"
     //   "Nota Técnica NFC-e 2014.003 - v.1.02 - Publicada em 12/01/2015"
     [GeneratedRegex(
-        @"^Nota\s+T[eé]cnica(?<joint>\s+Conjunta)?(?<nfce>\s+NFC-e)?\s+(?:NT\s*)?(?<number>\d{4}\.\d{3})(?!\d)(?:\s*[._\-]?\s*v\.?\s*(?<version>\d+\.\d+[a-z]?)(?![\w]))?.*?Publicada\s+em\s+(?<date>\d{2}/\d{2}/\d{4})",
+        @"^Nota\s+T[eé]cnica(?<joint>\s+Conjunta)?(?<nfce>\s+NFC-e)?\s+(?:NT\s*)?(?<number>\d{4}\.\d{3})(?!\d)(?:\s*[._\-]?\s*v[.\-]?\s*(?<version>\d+[.\-]\d+(?:\.\d+)*[a-z]?)(?![\w]))?.*?Publicada\s+em\s+(?<date>\d{2}/\d{2}/\d{4})",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline,
         matchTimeoutMilliseconds: 1000)]
     private static partial Regex TitleRegex();
@@ -162,7 +163,7 @@ public static partial class NfePortalListingParser
             return false;
         }
 
-        var version = match.Groups["version"].Success ? match.Groups["version"].Value : null;
+        var version = match.Groups["version"].Success ? NoteVersionNumber.Canonicalize(match.Groups["version"].Value) : null;
         if (version is null && hasVersionMarker)
         {
             // O título indica versão, mas em formato não reconhecido: melhor descartar do que gravar sem versão

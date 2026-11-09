@@ -235,4 +235,25 @@ public class VersionChangeDetectorTests
 
         Assert.Equal(["B", "A", "C"], result.Select(r => r.Publication.Number));
     }
+
+    [Theory]
+    [InlineData("1.0", "1.00")]
+    [InlineData("v.1.0", "1.00")]
+    [InlineData("1.02B", "1.02b")]
+    [InlineData("V1-02b", "1.02b")]
+    public void Classify_EquivalentVersionSpellings_AreTheSameKnownVersion(string collected, string stored)
+    {
+        PublicationClassification result = ClassifySingle(Publication(version: collected), Known(version: stored));
+
+        Assert.Equal(PublicationKeyStatus.KnownVersion, result.Status);
+    }
+
+    [Fact]
+    public void Classify_EquivalentVersionSpellingsInBatch_AreOne()
+    {
+        IReadOnlyList<PublicationClassification> result = VersionChangeDetector.Classify(
+            [Publication(version: "1.0"), Publication(version: "v1.00")], []);
+
+        Assert.Single(result);
+    }
 }
