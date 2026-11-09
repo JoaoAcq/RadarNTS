@@ -183,6 +183,7 @@ Chaves em `appsettings`, user-secrets ou variáveis de ambiente (`:` vira `__`).
 | `NoteAnalyzer:Timeout` / `MaxInputCharacters` / `Temperature` | 120 s / 120000 / 0,2 | limites e parâmetros da chamada |
 | `Scrapers:Cte:MinimumYear` | `2024` | ano mínimo das seções do CT-e |
 | `Scrapers:Mdfe:MinimumYear` | `2024` | ano mínimo das NTs do MDF-e |
+| `Scrapers:Nfse:MinimumYear` / `Scrapers:Nfse:Folders` | `2024` / 3 pastas do gov.br | ano mínimo das NTs da NFS-e Nacional / URLs `folder_summary_view` lidas |
 | `Worker:RunInWeb` | `true` | `false` no Docker: a coleta roda só no container `worker` |
 | `Database:MigrateOnStartup` | `false` | aplica migrations ao subir (usado só no Compose) |
 | `DataProtection:KeysPath` | perfil do usuário | diretório das chaves do Data Protection (volume) |
@@ -199,11 +200,11 @@ dotnet test NtRadar.slnx
 |---|---|
 | `NtRadar.Domain.Tests` | 174 |
 | `NtRadar.Application.Tests` | 380 |
-| `NtRadar.Infrastructure.Tests` | 391 |
+| `NtRadar.Infrastructure.Tests` | 458 |
 | `NtRadar.Worker.Tests` | 41 |
 | `NtRadar.Worker.Host.Tests` | 6 |
 | `NtRadar.Web.Tests` (bUnit + `/health`) | 609 |
-| **Total** | **1601** |
+| **Total** | **1668** |
 
 Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
@@ -212,7 +213,7 @@ Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 **CI (GitHub Actions):** `.github/workflows/ci.yml` roda restore, build Release com `-warnaserror`, testes com cobertura e falha se Domain ou Application ficar abaixo de 80%; publica `.trx` e Cobertura como artefatos. Dependabot semanal. O workflow só roda de verdade quando houver remoto no GitHub.
 
 ## Limitações conhecidas
-- **NFS-e Nacional não é coletada:** o portal não tem listagem com datas de publicação (links soltos em HTML livre, sem número e versão padronizados). Sem data estável um scraper seria frágil; fica pendente até o portal expor uma listagem.
+- **NFS-e Nacional com datas aproximadas em alguns casos:** a coleta lê a `folder_summary_view` do Plone (gov.br). A data vem do título da NT; quando o título não traz data, usa-se a "última modificação" do arquivo. Versões escritas de formas diferentes podem virar duas publicações.
 - **MDF-e** usa a página do CT-e como fonte (o portal próprio não traz datas e baixa por JavaScript); antes de 2024 não há NTs na página.
 - **Busca** ignora maiúsculas, mas não acentos, e cobre só número e título (não o texto do resumo).
 - **Imagens Docker ainda não validadas:** os Dockerfiles e o Compose foram escritos, mas o build e a subida dos containers não foram exercitados.
@@ -223,7 +224,6 @@ Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
 ## Roadmap
 - **F-001:** login com Google e GitHub (OAuth).
-- Scraper da NFS-e Nacional quando o portal passar a expor datas.
 - Busca sem distinção de acentos (`unaccent`) e no texto do resumo; ordenação por próximos prazos.
 - Validar as imagens Docker e publicar o repositório com CI ativo.
 
