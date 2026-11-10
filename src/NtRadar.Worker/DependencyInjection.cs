@@ -41,6 +41,7 @@ public static class DependencyInjection
             .Validate(options => options.MaxVersionsPerRun > 0, "Analyzer:MaxVersionsPerRun deve ser maior que zero.")
             .Validate(options => options.StuckAfter > TimeSpan.Zero, "Analyzer:StuckAfter deve ser maior que zero.")
             .Validate(options => options.MaxAttempts > 0, "Analyzer:MaxAttempts deve ser maior que zero.")
+            .Validate(options => options.Interval is null || options.Interval > TimeSpan.Zero, "Analyzer:Interval deve ser maior que zero.")
             .ValidateOnStart();
 
         services.TryAddSingleton(TimeProvider.System);

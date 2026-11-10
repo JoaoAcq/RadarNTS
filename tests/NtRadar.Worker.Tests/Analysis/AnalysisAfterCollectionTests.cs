@@ -275,10 +275,49 @@ public sealed class AnalysisAfterCollectionTests : IAsyncDisposable
     [InlineData("Analyzer:MaxVersionsPerRun", "0")]
     [InlineData("Analyzer:StuckAfter", "00:00:00")]
     [InlineData("Analyzer:MaxAttempts", "0")]
+    [InlineData("Analyzer:Interval", "00:00:00")]
     public void Options_InvalidValues_AreRejected(string key, string value)
     {
         ServiceProvider provider = BuildProvider(new Dictionary<string, string?> { [key] = value });
 
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<AnalyzerOptions>>().Value);
+    }
+
+    // Analyzer:Interval: a análise também roda sozinha entre as coletas, para esvaziar a fila sem esperar a próxima coleta
+    [Fact]
+    public async Task Interval_RunsTheAnalysisBetweenCollections()
+    {
+        CollectionWorker worker = CreateWorker(Settings(("Analyzer:Interval", "00:15:00")));
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilCollectionAsync(1, TimeSpan.FromMinutes(30));
+        int afterFirstCollection = _analyses.Count;
+
+        for (int step = 0; step < 6 && _analyses.Count < afterFirstCollection + 2; step++)
+        {
+            _time.Advance(Step);
+            await _analyses.WaitForRunAsync(TimeSpan.FromMilliseconds(100));
+        }
+
+        Assert.Equal(1, _collections.Count);
+        Assert.True(_analyses.Count >= afterFirstCollection + 2, $"Esperava 2 análises entre as coletas; houve {_analyses.Count - afterFirstCollection}.");
+        await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Interval_WithAnalysisDisabled_DoesNotRunBetweenCollections()
+    {
+        CollectionWorker worker = CreateWorker(Settings(("Analyzer:Enabled", "false"), ("Analyzer:Interval", "00:15:00")));
+        await worker.StartAsync(CancellationToken.None);
+
+        await AdvanceUntilCollectionAsync(1, TimeSpan.FromMinutes(30));
+        for (int step = 0; step < 6; step++)
+        {
+            _time.Advance(Step);
+            await _analyses.WaitForRunAsync(TimeSpan.FromMilliseconds(50));
+        }
+
+        Assert.Equal(0, _analyses.Count);
+        await worker.StopAsync(CancellationToken.None);
     }
 }

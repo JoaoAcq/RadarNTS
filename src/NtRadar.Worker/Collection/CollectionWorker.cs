@@ -21,6 +21,8 @@ namespace NtRadar.Worker.Collection;
 // InProgress (IAnalysisService.RecoverStuckAsync, sem chamar a IA); senão uma versão presa faria toda coleta adiar a
 // revisão dela e virar varredura completa.
 // T-407: cada execução (com resumo ou com exceção) é gravada pelo ICollectionStatusService, para a barra superior.
+// Analyzer:Interval (opcional): um segundo laço roda só a análise nesse intervalo, entre as coletas. Coleta e análise
+// nunca rodam ao mesmo tempo (o _gate serializa as duas), então o estado abaixo continua acessado por um laço por vez.
 public sealed class CollectionWorker(
     IServiceScopeFactory scopeFactory,
     IOptions<CollectorOptions> options,
@@ -28,7 +30,10 @@ public sealed class CollectionWorker(
     TimeProvider timeProvider,
     ILogger<CollectionWorker> logger) : BackgroundService
 {
-    // Só o laço do worker acessa (uma execução por vez)
+    // Uma execução por vez (coleta + análise, ou só a análise do laço de Analyzer:Interval)
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    // Só acessado com o _gate
     private DateTimeOffset? _lastFullSweep;
 
     // Antes deste instante a análise não roda (limite do provedor com Retry-After)
@@ -65,6 +70,18 @@ public sealed class CollectionWorker(
             logger.LogInformation("Análise por IA desligada (Analyzer:Enabled = false ou sem NoteAnalyzer:ApiKey).");
         }
 
+        Task analysisLoop = Task.CompletedTask;
+        if (analyzer is { Enabled: true, Interval: { } analysisInterval })
+        {
+            logger.LogInformation("Análise por IA também a cada {AnalysisInterval}, entre as coletas.", analysisInterval);
+            analysisLoop = AnalysisLoopAsync(settings, analysisInterval, stoppingToken);
+        }
+
+        await Task.WhenAll(CollectionLoopAsync(settings, stoppingToken), analysisLoop);
+    }
+
+    private async Task CollectionLoopAsync(CollectorOptions settings, CancellationToken stoppingToken)
+    {
         try
         {
             // O timer começa a contar junto com o host: os ticks não escorregam com a duração das execuções
@@ -75,17 +92,59 @@ public sealed class CollectionWorker(
                 await Task.Delay(settings.InitialDelay, timeProvider, stoppingToken);
             }
 
-            await RunOnceAsync(settings, stoppingToken);
+            await RunExclusiveAsync(() => RunOnceAsync(settings, stoppingToken), stoppingToken);
 
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                await RunOnceAsync(settings, stoppingToken);
+                await RunExclusiveAsync(() => RunOnceAsync(settings, stoppingToken), stoppingToken);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             // Host parando: encerra sem erro
         }
+    }
+
+    // Laço só da análise (Analyzer:Interval): o primeiro tick vem um intervalo depois do InitialDelay, quando a primeira
+    // coleta já analisou o que tinha; a análise depois de cada coleta continua igual
+    private async Task AnalysisLoopAsync(CollectorOptions settings, TimeSpan interval, CancellationToken stoppingToken)
+    {
+        try
+        {
+            if (settings.InitialDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(settings.InitialDelay, timeProvider, stoppingToken);
+            }
+
+            using PeriodicTimer timer = new(interval, timeProvider);
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                await RunExclusiveAsync(() => RunAnalysisAsync(settings, analyzerOptions.Value, stoppingToken), stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Host parando: encerra sem erro
+        }
+    }
+
+    private async Task RunExclusiveAsync(Func<Task> run, CancellationToken stoppingToken)
+    {
+        await _gate.WaitAsync(stoppingToken);
+        try
+        {
+            await run();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public override void Dispose()
+    {
+        _gate.Dispose();
+        base.Dispose();
     }
 
     private async Task RunOnceAsync(CollectorOptions settings, CancellationToken stoppingToken)

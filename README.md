@@ -176,6 +176,7 @@ Chaves em `appsettings`, user-secrets ou variáveis de ambiente (`:` vira `__`).
 | `Collector:SourceTimeout` / `Collector:PdfTimeout` | ver código | tempo máximo por listagem / por PDF |
 | `Analyzer:Enabled` | liga se há chave | liga a análise por IA |
 | `Analyzer:MaxVersionsPerRun` | `5` | versões analisadas por execução |
+| `Analyzer:Interval` | `01:00:00` (appsettings) | a análise também roda sozinha nesse intervalo, entre as coletas; vazio = só depois de cada coleta |
 | `Analyzer:StuckAfter` / `Analyzer:MaxAttempts` | `00:30:00` / ver código | recuperação de análises presas e tentativas |
 | `NoteAnalyzer:Provider` | `Gemini` | provedor de IA |
 | `NoteAnalyzer:ApiKey` | vazio | chave da API (nunca versionar) |

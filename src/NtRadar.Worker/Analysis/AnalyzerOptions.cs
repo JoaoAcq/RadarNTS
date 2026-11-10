@@ -17,6 +17,11 @@ public sealed class AnalyzerOptions
     // bem abaixo da cota diária da camada gratuita do provedor
     public int MaxVersionsPerRun { get; set; } = 5;
 
+    // Intervalo da análise entre as coletas (opcional). Sem valor, a análise roda só depois de cada coleta; com valor,
+    // também roda sozinha nesse intervalo, para esvaziar a fila sem esperar a próxima coleta. O limite do provedor
+    // (RateLimited + Retry-After) continua valendo, então um intervalo curto não estoura a cota: só adia a análise
+    public TimeSpan? Interval { get; set; }
+
     // Análise em andamento há mais tempo que isso é considerada presa (o processo caiu no meio) e volta a Pending;
     // a recuperação roda depois de cada coleta mesmo com a análise desligada (T-304)
     public TimeSpan StuckAfter { get; set; } = TimeSpan.FromMinutes(30);
