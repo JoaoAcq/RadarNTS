@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -31,8 +32,11 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
 builder.Services.AddScoped<IdentityRedirectManager>();
 
-builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
-    .AddIdentityCookies();
+AuthenticationBuilder authentication = builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme);
+authentication.AddIdentityCookies();
+
+// Login com Google e GitHub (F-001): cada provedor só liga com Authentication:<Provedor>:ClientId e ClientSecret
+authentication.AddExternalLoginProviders(builder.Configuration);
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
@@ -146,6 +150,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapAccountEndpoints();
+app.MapExternalLoginEndpoints();
 app.MapThemeEndpoints();
 
 app.Run();

@@ -1,6 +1,7 @@
 @page "/Account/Login"
 @layout AuthLayout
 @using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
 @using Microsoft.AspNetCore.Identity
 @using NtRadar.Infrastructure.Identity
 @using NtRadar.Web.Authentication
@@ -42,6 +43,23 @@
         <button type="submit" class="auth-submit">Entrar</button>
     </EditForm>
 
+    @if (_externalProviders.Count > 0)
+    {
+        @* Login com Google/GitHub (F-001): um formulário por provedor configurado, com antiforgery *@
+        <div class="auth-external">
+            <p class="auth-lead">ou entre com</p>
+            @foreach (AuthenticationScheme provider in _externalProviders)
+            {
+                <form action="@ExternalLoginAction" method="post">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="provider" value="@provider.Name" />
+                    <input type="hidden" name="returnUrl" value="@LocalReturnUrl.Normalize(ReturnUrl)" />
+                    <button type="submit" class="auth-submit">@(provider.DisplayName ?? provider.Name)</button>
+                </form>
+            }
+        </div>
+    }
+
     <p class="auth-switch">
         Ainda não tem conta? <a href="@RegisterUrl">Criar conta</a>
     </p>
@@ -49,6 +67,14 @@
 
 @code {
     private string? _errorMessage;
+    private List<AuthenticationScheme> _externalProviders = [];
+
+    // Relativo à <base href="/">, como os demais formulários
+    private static readonly string ExternalLoginAction = ExternalLoginEndpoints.LoginPath.TrimStart('/');
+
+    // Recusa do login externo (ExternalLoginEndpoints), só pelo código conhecido
+    [SupplyParameterFromQuery(Name = "erro")]
+    private string? ErrorCode { get; set; }
 
     [SupplyParameterFromForm]
     private InputModel Input { get; set; } = default!;
@@ -61,7 +87,12 @@
         ? $"Account/Register?ReturnUrl={Uri.EscapeDataString(ReturnUrl!)}"
         : "Account/Register";
 
-    protected override void OnInitialized() => Input ??= new();
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _errorMessage ??= ExternalLoginErrors.MessageFor(ErrorCode);
+        _externalProviders = (await SignInManager.GetExternalAuthenticationSchemesAsync()).ToList();
+    }
 
     private async Task SignInAsync()
     {
