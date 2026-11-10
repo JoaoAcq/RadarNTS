@@ -26,13 +26,17 @@
     list-style: none;
 }
 
-/* Linha vertical ciano; no celular a data entra acima do card */
+/* Linha vertical; no celular a data entra acima do card. --timeline-axis é o centro da linha e do ponto */
+.timeline__list {
+    --timeline-axis: 7px;
+}
+
 .timeline__list::before {
     content: "";
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 6px;
+    left: calc(var(--timeline-axis) - 1px);
     width: 2px;
     background: var(--color-accent);
     opacity: 0.4;
@@ -66,7 +70,8 @@
 .timeline__dot {
     position: absolute;
     top: 6px;
-    left: 0;
+    z-index: 1;
+    left: calc(var(--timeline-axis) - 7px);
     width: 14px;
     height: 14px;
     border: 3px solid var(--color-bg);
@@ -80,8 +85,8 @@
 }
 
 @keyframes timeline-pulse {
-    0% { box-shadow: 0 0 0 0 rgb(185 28 28 / 0.5); }
-    100% { box-shadow: 0 0 0 10px rgb(185 28 28 / 0); }
+    0% { box-shadow: 0 0 0 0 rgb(180 35 24 / 0.45); }
+    100% { box-shadow: 0 0 0 10px rgb(180 35 24 / 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -156,13 +161,14 @@
     font-size: var(--text-sm);
 }
 
-/* Tablet e desktop: coluna de data à esquerda, linha e ponto no meio, card à direita */
+/* Tablet e desktop: data à esquerda, card à direita; linha e ponto no centro do vão de 2,5rem entre os dois
+   (6rem + 1,25rem), sem encostar na borda do card */
 @media (min-width: 768px) {
-    .timeline__list::before { left: 7.25rem; }
+    .timeline__list { --timeline-axis: 7.25rem; }
 
     .timeline__item {
         grid-template-columns: 6rem minmax(0, 1fr);
-        gap: var(--space-5);
+        gap: var(--space-10);
         padding-left: 0;
     }
 
@@ -176,6 +182,5 @@
 
     .timeline__dot {
         top: var(--space-4);
-        left: calc(7.25rem - 6px);
     }
 }

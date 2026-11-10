@@ -82,14 +82,14 @@
     --color-nav-control-border: #D4D4D8;
     --color-nav-accent: #2B59C3;
 
-    /* Bloco de destaque (faixa do pipeline e KPI escuro): grafite no claro */
-    --color-inverse-bg: #18181B;
-    --color-inverse-text: #FAFAFA;
-    --color-inverse-text-muted: #A1A1AA;
-    --color-inverse-hover-bg: rgb(255 255 255 / 0.08);
-    --color-inverse-border: rgb(255 255 255 / 0.16);
-    --color-inverse-accent: #FAFAFA;
-    --color-on-inverse-accent: #18181B;
+    /* Bloco de destaque (faixa do pipeline e KPI de destaque): superfície neutra um tom acima, segue o tema */
+    --color-inverse-bg: #F1F1F3;
+    --color-inverse-text: #18181B;
+    --color-inverse-text-muted: #63636B;
+    --color-inverse-hover-bg: rgb(24 24 27 / 0.05);
+    --color-inverse-border: rgb(24 24 27 / 0.14);
+    --color-inverse-accent: #18181B;
+    --color-on-inverse-accent: #FFFFFF;
 
     /* Sombras */
     --shadow-sm: 0 1px 2px rgb(24 24 27 / 0.04);

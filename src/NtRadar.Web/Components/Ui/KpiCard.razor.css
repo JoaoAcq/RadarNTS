@@ -19,7 +19,7 @@
 }
 
 .kpi-card--dark {
-    border-color: transparent;
+    border-color: var(--color-border);
     border-radius: var(--radius-xl);
     background: var(--color-inverse-bg);
     color: var(--color-inverse-text);
@@ -71,7 +71,7 @@
     background: var(--color-surface);
 }
 
-/* No KPI de destaque o ícone fica no tom do texto (fundo grafite) */
+/* No KPI de destaque o ícone fica no tom do texto */
 .kpi-card--dark .kpi-card__icon {
     background: var(--color-inverse-hover-bg);
     color: var(--color-inverse-text);
