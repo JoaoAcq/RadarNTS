@@ -29,7 +29,7 @@ public class ThemeEndpointsTests(RadarWebApplicationFactory factory) : IClassFix
         IHtmlDocument document = await GetWithCookieAsync("/", $"{CookieName}=dark");
 
         var themeColor = Assert.Single(document.QuerySelectorAll("meta[name='theme-color']"));
-        Assert.Equal("#0B1220", themeColor.GetAttribute("content"));
+        Assert.Equal("#0E0E10", themeColor.GetAttribute("content"));
     }
 
     [Theory]

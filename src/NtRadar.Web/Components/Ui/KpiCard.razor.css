@@ -21,8 +21,8 @@
 .kpi-card--dark {
     border-color: transparent;
     border-radius: var(--radius-xl);
-    background: var(--color-nav-bg);
-    color: var(--color-nav-text);
+    background: var(--color-inverse-bg);
+    color: var(--color-inverse-text);
 }
 
 .kpi-card--link {
@@ -37,7 +37,7 @@
 }
 
 .kpi-card--dark.kpi-card--link:hover {
-    color: var(--color-nav-text);
+    color: var(--color-inverse-text);
 }
 
 .kpi-card__top {
@@ -56,7 +56,7 @@
 
 .kpi-card--dark .kpi-card__label,
 .kpi-card--dark .kpi-card__hint {
-    color: var(--color-nav-text-muted);
+    color: var(--color-inverse-text-muted);
 }
 
 .kpi-card__icon {
@@ -71,10 +71,10 @@
     background: var(--color-surface);
 }
 
-/* No KPI escuro o ícone usa o ciano do radar (fundo é sempre azul-noite) */
+/* No KPI de destaque o ícone fica no tom do texto (fundo grafite) */
 .kpi-card--dark .kpi-card__icon {
-    background: var(--color-nav-hover-bg);
-    color: var(--color-nav-accent);
+    background: var(--color-inverse-hover-bg);
+    color: var(--color-inverse-text);
 }
 
 .kpi-card__value {
