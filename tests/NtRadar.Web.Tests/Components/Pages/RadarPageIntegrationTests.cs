@@ -7,7 +7,7 @@ using NtRadar.Web.Tests.Support;
 namespace NtRadar.Web.Tests.Components.Pages;
 
 // GET / com a Web real e o IRadarQueryService trocado por um fake (sem banco)
-public class RadarPageIntegrationTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class RadarPageIntegrationTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     private HttpClient CreateClient(IRadarQueryService service) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>

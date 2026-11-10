@@ -31,7 +31,7 @@ public sealed class NoteAnalyzerRegistrationTests
 
         Assert.Equal("Gemini", options.Provider);
         Assert.Equal(NoteAnalyzerOptions.DefaultModel, options.Model);
-        Assert.Equal("gemini-2.5-flash", NoteAnalyzerOptions.DefaultModel);
+        Assert.Equal("gemini-3.5-flash", NoteAnalyzerOptions.DefaultModel);
         Assert.Null(options.ApiKey);
         Assert.Equal(TimeSpan.FromSeconds(120), options.Timeout);
         Assert.Equal(120_000, options.MaxInputCharacters);

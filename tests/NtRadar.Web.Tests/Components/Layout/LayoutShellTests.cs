@@ -8,7 +8,7 @@ namespace NtRadar.Web.Tests.Components.Layout;
 
 // Layout renderizado pelo servidor (SSR): pontos de referência, link "Pular para o conteúdo",
 // menu lateral + barra inferior no HTML e páginas provisórias de Notas e Cronograma
-public class LayoutShellTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class LayoutShellTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     [Fact]
     public async Task SkipLink_IsFirstFocusableAndTargetsMain()

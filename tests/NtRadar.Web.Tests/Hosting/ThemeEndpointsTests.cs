@@ -8,7 +8,7 @@ namespace NtRadar.Web.Tests.Hosting;
 
 // Tema escuro/claro/sistema: o cookie "radar-theme" vira data-theme no <html> já no SSR (sem piscar),
 // e o POST /Preferences/Theme (com antiforgery) grava ou apaga o cookie e volta para a página
-public class ThemeEndpointsTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class ThemeEndpointsTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     private const string CookieName = "radar-theme";
 

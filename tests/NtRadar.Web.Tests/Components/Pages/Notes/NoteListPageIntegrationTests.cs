@@ -9,7 +9,7 @@ using NtRadar.Web.Tests.Support;
 namespace NtRadar.Web.Tests.Components.Pages.Notes;
 
 // GET /notas com a Web real e o ITechnicalNoteQueryService trocado por um fake (sem banco)
-public class NoteListPageIntegrationTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class NoteListPageIntegrationTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     private HttpClient CreateClient(ITechnicalNoteQueryService service) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -48,7 +48,7 @@ public class NoteListPageIntegrationTests(RadarWebApplicationFactory factory) : 
         Assert.Equal(ImpactLevel.High, service.LastSearch.Impact);
         Assert.Equal(AnalysisStatus.Completed, service.LastSearch.AnalysisStatus);
         Assert.Equal(TechnicalNoteOrder.Number, service.LastSearch.Order);
-        Assert.Null(service.LastSearch.UserId);
+        Assert.Equal(SignedInWebApplicationFactory.UserId, service.LastSearch.UserId);
         Assert.Contains("Limpar filtros", html);
     }
 

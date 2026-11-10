@@ -8,7 +8,7 @@ using NtRadar.Web.Tests.Support;
 namespace NtRadar.Web.Tests.Components.Pages;
 
 // GET /cronograma com a Web real e o ITimelineQueryService trocado por um fake (sem banco)
-public class TimelinePageIntegrationTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class TimelinePageIntegrationTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     private HttpClient CreateClient(ITimelineQueryService service) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -50,7 +50,7 @@ public class TimelinePageIntegrationTests(RadarWebApplicationFactory factory) : 
         Assert.Equal(["CTE"], service.LastQuery!.CategoryCodes);
         Assert.Equal(MilestoneType.Production, service.LastQuery.Type);
         Assert.Equal(TimelinePeriod.Past, service.LastQuery.Period);
-        Assert.Null(service.LastQuery.UserId);
+        Assert.Equal(SignedInWebApplicationFactory.UserId, service.LastQuery.UserId);
         Assert.Contains("aria-current=\"true\"", html);
     }
 

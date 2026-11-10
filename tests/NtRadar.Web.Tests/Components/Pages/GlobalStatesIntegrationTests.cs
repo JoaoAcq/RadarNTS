@@ -7,7 +7,7 @@ using NtRadar.Web.Tests.Support;
 namespace NtRadar.Web.Tests.Components.Pages;
 
 // Estados globais (T-406): 404, página de erro e aviso de reconexão, com a Web real
-public class GlobalStatesIntegrationTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class GlobalStatesIntegrationTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     [Theory]
     [InlineData("/not-found")]

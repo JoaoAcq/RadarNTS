@@ -9,7 +9,7 @@ using NtRadar.Web.Tests.Support;
 namespace NtRadar.Web.Tests.Components.Pages.Notes;
 
 // GET /notas/{id} com a Web real e o ITechnicalNoteQueryService trocado por um fake (sem banco)
-public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) : IClassFixture<RadarWebApplicationFactory>
+public class NoteDetailPageIntegrationTests(SignedInWebApplicationFactory factory) : IClassFixture<SignedInWebApplicationFactory>
 {
     private HttpClient CreateClient(ITechnicalNoteQueryService service) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -42,20 +42,15 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
     private static readonly Regex ServerMarker = new(@"<!--Blazor:\{[^>]*""type"":""server""", RegexOptions.Compiled);
 
     [Fact]
-    public async Task Get_Anonymous_WithReviewPending_HasNoInteractiveServerComponent()
+    public async Task Get_Anonymous_RedirectsToLogin()
     {
-        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(ReviewDetail()));
+        using var anonymousFactory = new RadarWebApplicationFactory();
+        HttpClient client = AccountFlow.CreateClient(anonymousFactory);
 
         HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
-        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Datas em revisão", html);
-        Assert.DoesNotContain("Marco que a IA não comprovou no PDF.", html);
-        Assert.DoesNotContain("<!--Blazor:", html);
-        Assert.DoesNotMatch(ServerMarker, html);
-        Assert.DoesNotContain("Promover", html);
-        Assert.DoesNotContain("Concluir revisão", html);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("/Account/Login?ReturnUrl=", AccountFlow.RedirectPath(response));
     }
 
     [Fact]
@@ -80,19 +75,6 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
             Assert.Contains("Concluir revisão", html);
             Assert.Contains("Promover", html);
         }
-    }
-
-    [Fact]
-    public async Task Get_Anonymous_HasNoTrackingCard()
-    {
-        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail()));
-
-        HttpResponseMessage response = await client.GetAsync($"/notas/{NoteDetailTestData.NoteId}");
-        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.DoesNotContain("Meu acompanhamento", html);
-        Assert.DoesNotContain("tracking-status", html);
     }
 
     [Fact]
@@ -150,20 +132,6 @@ public class NoteDetailPageIntegrationTests(RadarWebApplicationFactory factory) 
             Assert.Contains($"segredo-do-usuario-{userB}", htmlB);
             Assert.DoesNotContain($"segredo-do-usuario-{userA}", htmlB);
         }
-    }
-
-    [Fact]
-    public async Task Get_Anonymous_HasNoAnnotationComposerNorAnnotations()
-    {
-        HttpClient client = CreateClient(new FakeTechnicalNoteQueryService(NoteDetailTestData.Detail(
-            tracking: new PersonalTrackingDto(NtRadar.Domain.Enums.TrackingStatus.NotStarted, true,
-                [new AnnotationDto(Guid.NewGuid(), "anotação que o anônimo não pode ver", DateTimeOffset.UtcNow)]))));
-
-        string html = WebUtility.HtmlDecode(await client.GetStringAsync($"/notas/{NoteDetailTestData.NoteId}"));
-
-        Assert.DoesNotContain("Nova anotação", html);
-        Assert.DoesNotContain("Salvar anotação", html);
-        Assert.DoesNotContain("anotação que o anônimo não pode ver", html);
     }
 
     [Fact]

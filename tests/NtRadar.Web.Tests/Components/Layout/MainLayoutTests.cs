@@ -11,7 +11,8 @@ public class MainLayoutTests(AuthWebApplicationFactory factory) : IClassFixture<
     {
         HttpClient client = AccountFlow.CreateClient(factory);
 
-        string html = await client.GetStringAsync("/");
+        // As páginas exigem login; a 404 é pública e usa o layout completo
+        string html = await (await client.GetAsync("/not-found")).Content.ReadAsStringAsync();
 
         Assert.Contains("href=\"Account/Login\"", html);
         Assert.DoesNotContain("Sair", html);
@@ -50,7 +51,7 @@ public class MainLayoutTests(AuthWebApplicationFactory factory) : IClassFixture<
     [Fact]
     public async Task RegularPages_KeepFullShell()
     {
-        HttpClient client = AccountFlow.CreateClient(factory);
+        (HttpClient client, _) = await AccountFlow.CreateSignedInClientAsync(factory);
 
         string html = await client.GetStringAsync("/");
 

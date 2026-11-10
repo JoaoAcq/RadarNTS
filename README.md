@@ -123,7 +123,7 @@ flowchart TB
 | Backend | .NET 10, Clean Architecture |
 | Worker | `BackgroundService` (embutido na Web em dev, container próprio no Docker) |
 | Banco | PostgreSQL 18 via EF Core + Npgsql (análise em JSONB) |
-| IA | Google Gemini (camada gratuita, modelo padrão `gemini-2.5-flash`) via `INoteAnalyzer` |
+| IA | Google Gemini (camada gratuita, modelo padrão `gemini-3.5-flash`) via `INoteAnalyzer` |
 | PDF / HTML | PdfPig · AngleSharp |
 | Autenticação | ASP.NET Core Identity (login e senha) |
 | Testes | xUnit, bUnit (componentes), Playwright (capturas) |
@@ -179,7 +179,7 @@ Chaves em `appsettings`, user-secrets ou variáveis de ambiente (`:` vira `__`).
 | `Analyzer:StuckAfter` / `Analyzer:MaxAttempts` | `00:30:00` / ver código | recuperação de análises presas e tentativas |
 | `NoteAnalyzer:Provider` | `Gemini` | provedor de IA |
 | `NoteAnalyzer:ApiKey` | vazio | chave da API (nunca versionar) |
-| `NoteAnalyzer:Model` | `gemini-2.5-flash` | modelo |
+| `NoteAnalyzer:Model` | `gemini-3.5-flash` | modelo |
 | `NoteAnalyzer:Timeout` / `MaxInputCharacters` / `Temperature` | 120 s / 120000 / 0,2 | limites e parâmetros da chamada |
 | `Scrapers:Cte:MinimumYear` | `2024` | ano mínimo das seções do CT-e |
 | `Scrapers:Mdfe:MinimumYear` | `2024` | ano mínimo das NTs do MDF-e |

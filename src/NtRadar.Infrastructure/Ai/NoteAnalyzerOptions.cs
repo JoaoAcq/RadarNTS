@@ -10,7 +10,7 @@ public sealed class NoteAnalyzerOptions
 
     // Modelo padrão da camada gratuita do Gemini; nomes de modelo mudam com frequência, confira a lista atual
     // em https://ai.google.dev/gemini-api/docs/models e ajuste NoteAnalyzer:Model se este tiver sido descontinuado
-    public const string DefaultModel = "gemini-2.5-flash";
+    public const string DefaultModel = "gemini-3.5-flash";
 
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(120);
 

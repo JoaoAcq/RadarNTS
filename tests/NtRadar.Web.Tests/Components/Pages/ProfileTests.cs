@@ -87,14 +87,18 @@ public class ProfileTests(AuthWebApplicationFactory factory) : IClassFixture<Aut
             services.AddSingleton<IPreferencesActions>(preferences);
         }));
 
-    [Fact]
-    public async Task Home_IsPublic()
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/notas")]
+    [InlineData("/cronograma")]
+    public async Task Pages_RequireLogin(string path)
     {
         HttpClient client = AccountFlow.CreateClient(factory);
 
-        HttpResponseMessage response = await client.GetAsync("/");
+        HttpResponseMessage response = await client.GetAsync(path);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.StartsWith("/Account/Login?ReturnUrl=", AccountFlow.RedirectPath(response));
     }
 
     [Fact]
