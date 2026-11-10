@@ -26,7 +26,7 @@ public static class DependencyInjection
         services.AddIdentityPersistence();
 
         // Scrapers: um por fonte, isolados entre si
-        services.AddNfePortalScraper();
+        services.AddNfePortalScraper(configuration);
         services.AddCtePortalScraper(configuration);
         services.AddMdfePortalScraper(configuration);
         services.AddNfsePortalScraper(configuration);

@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Infrastructure.Scrapers.Nfe;
 
@@ -65,9 +66,47 @@ public sealed class NfePortalScraperTests
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
     }
 
-    private static NfePortalScraper CreateScraper(FakeHandler handler, FakeLogger? logger = null)
+    // Sem corte por padrão (MinimumYear = 0): os testes de leitura usam datas de qualquer ano
+    private static NfePortalScraper CreateScraper(FakeHandler handler, FakeLogger? logger = null, int minimumYear = 0)
     {
-        return new NfePortalScraper(new HttpClient(handler), logger ?? new FakeLogger());
+        return new NfePortalScraper(
+            new HttpClient(handler),
+            Options.Create(new NfePortalOptions { MinimumYear = minimumYear }),
+            logger ?? new FakeLogger());
+    }
+
+    [Fact]
+    public async Task CollectAsync_WithMinimumYear_KeepsOnlyPublicationsFromThatYearOn()
+    {
+        var html = Listing(
+            Entry("Nota Técnica 2019.001 v.1.60 - Publicada em 10/03/2025"),
+            Entry("Nota Técnica 2023.002 v.1.00 - Publicada em 05/12/2023"),
+            Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 02/01/2026"));
+        var handler = new FakeHandler(_ => Html(Encoding.UTF8.GetBytes(html), "utf-8"));
+
+        var publications = await CreateScraper(handler, minimumYear: 2024).CollectAsync(CancellationToken.None);
+
+        Assert.Equal(["2019.001", "2026.001"], publications.Select(publication => publication.Number).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task CollectForMaintenanceAsync_OlderPublicationsAreNotCountedAsSkipped()
+    {
+        var html = Listing(
+            Entry("Nota Técnica 2023.002 v.1.00 - Publicada em 05/12/2023"),
+            Entry("Nota Técnica 2026.001 v.1.00 - Publicada em 02/01/2026"));
+        var handler = new FakeHandler(_ => Html(Encoding.UTF8.GetBytes(html), "utf-8"));
+
+        var listing = await CreateScraper(handler, minimumYear: 2024).CollectForMaintenanceAsync(CancellationToken.None);
+
+        Assert.Single(listing.Publications);
+        Assert.Equal(0, listing.SkippedCount);
+    }
+
+    [Fact]
+    public void Options_DefaultMinimumYear_Is2024()
+    {
+        Assert.Equal(2024, new NfePortalOptions().MinimumYear);
     }
 
     [Fact]

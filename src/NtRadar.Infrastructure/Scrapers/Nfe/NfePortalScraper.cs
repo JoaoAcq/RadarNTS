@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using NtRadar.Application.Features.Collection;
 using NtRadar.Infrastructure.Scrapers.Common;
 
@@ -6,7 +7,8 @@ namespace NtRadar.Infrastructure.Scrapers.Nfe;
 
 // Scraper do portal NF-e/NFC-e: baixa a listagem de Notas Técnicas e delega a interpretação ao parser.
 // Isolado das demais fontes; falhas (HTTP ou página sem a listagem) são sinalizadas por exceção.
-public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScraper> logger) : INoteSourceScraper
+// Só devolve as publicações a partir de Scrapers:Nfe:MinimumYear (as anteriores não contam como descartadas).
+public sealed class NfePortalScraper(HttpClient httpClient, IOptions<NfePortalOptions> options, ILogger<NfePortalScraper> logger) : INoteSourceScraper
 {
     public static readonly Uri BaseUri = new("https://www.nfe.fazenda.gov.br/portal/");
 
@@ -62,6 +64,8 @@ public sealed class NfePortalScraper(HttpClient httpClient, ILogger<NfePortalScr
             throw new InvalidDataException($"Nenhum dos {listing.EntryCount} itens da listagem de {ListingUrl} pôde ser interpretado.");
         }
 
-        return new ListingCollection(listing.Publications, listing.EntryCount, listing.EntryCount - listing.Publications.Count);
+        int minimumYear = options.Value.MinimumYear;
+        var current = listing.Publications.Where(publication => publication.PublishedOn.Year >= minimumYear).ToList();
+        return new ListingCollection(current, listing.EntryCount, listing.EntryCount - listing.Publications.Count);
     }
 }

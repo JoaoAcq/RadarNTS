@@ -184,6 +184,7 @@ Chaves em `appsettings`, user-secrets ou variáveis de ambiente (`:` vira `__`).
 | `Authentication:Google:ClientId` / `ClientSecret` | vazio | liga o botão "Google" no Entrar (callback `/signin-google`; nunca versionar) |
 | `Authentication:GitHub:ClientId` / `ClientSecret` | vazio | liga o botão "GitHub" no Entrar (callback `/signin-github`; nunca versionar) |
 | `NoteAnalyzer:Timeout` / `MaxInputCharacters` / `Temperature` | 120 s / 120000 / 0,2 | limites e parâmetros da chamada |
+| `Scrapers:Nfe:MinimumYear` | `2024` | ano mínimo de publicação das versões do NF-e/NFC-e |
 | `Scrapers:Cte:MinimumYear` | `2024` | ano mínimo das seções do CT-e |
 | `Scrapers:Mdfe:MinimumYear` | `2024` | ano mínimo das NTs do MDF-e |
 | `Scrapers:Nfse:MinimumYear` / `Scrapers:Nfse:Folders` | `2024` / 3 pastas do gov.br | ano mínimo das NTs da NFS-e Nacional / URLs `folder_summary_view` lidas |
