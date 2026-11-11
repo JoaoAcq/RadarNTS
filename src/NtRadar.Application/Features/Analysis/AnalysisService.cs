@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using Microsoft.Extensions.Logging;
 using NtRadar.Application.Common;
 using NtRadar.Application.Features.Collection;
@@ -238,6 +238,13 @@ public sealed class AnalysisService(
 
     private async Task<Outcome> ProduceAsync(NoteVersion version, PendingAnalysis candidate, AnalysisRunOptions options, CancellationToken cancellationToken)
     {
+        // F-002 (NT conjunta): o mesmo PDF já analisado em outra categoria é reaproveitado, sem chamar a IA de novo
+        if (version.PdfSha256 is { } hash
+            && await analyses.FindLatestForSamePdfAsync(hash, version.Id, cancellationToken) is { } source)
+        {
+            return await ReuseAsync(version, source, cancellationToken);
+        }
+
         DownloadedPdf pdf = await OperationTimeout.RunAsync(
             token => pdfDownloader.DownloadAsync(version.PdfUrl, token),
             options.PdfTimeout,
@@ -305,6 +312,45 @@ public sealed class AnalysisService(
 
         version.CompleteAnalysis(requiresReview);
         return Outcome.Completed(created.Count, unverified.Count, requiresReview);
+    }
+
+    // Copia a análise e os marcos com trecho de origem da versão de mesmo PDF (o texto é idêntico, então trecho e página
+    // continuam valendo); os marcos humanos desta versão ficam, como numa análise normal
+    private async Task<Outcome> ReuseAsync(NoteVersion version, AnalysisEntity source, CancellationToken cancellationToken)
+    {
+        NoteVersion? sourceVersion = await versions.GetByIdAsync(source.NoteVersionId, cancellationToken);
+        bool requiresReview = sourceVersion?.RequiresMilestoneReview ?? false;
+
+        AnalysisEntity analysis = AnalysisEntity.Create(version.Id, source.AiModel, source.Content, source.Impact, timeProvider.GetUtcNow());
+
+        List<Milestone> replaced = [];
+        List<Milestone> created = [];
+        if (!requiresReview)
+        {
+            IReadOnlyList<Milestone> sourceMilestones = await LoadMilestonesAsync(source.NoteVersionId, cancellationToken);
+            IReadOnlyList<Milestone> existing = await LoadMilestonesAsync(version.Id, cancellationToken);
+            List<Milestone> human = [.. existing.Where(IsHumanMilestone)];
+            replaced.AddRange(existing.Where(milestone => !IsHumanMilestone(milestone)));
+            created.AddRange(sourceMilestones
+                .Where(milestone => milestone.SourceExcerpt is not null)
+                .Where(milestone => !MatchesHuman(new AnalyzedMilestone(milestone.Date, milestone.Type, milestone.Description, milestone.SourceExcerpt!), human))
+                .Select(milestone => Milestone.Create(version.Id, milestone.Date, milestone.Type, milestone.Description, milestone.SourceExcerpt, milestone.SourcePage)));
+        }
+
+        analyses.Add(analysis);
+        foreach (Milestone milestone in replaced)
+        {
+            milestones.Remove(milestone);
+        }
+
+        foreach (Milestone milestone in created)
+        {
+            milestones.Add(milestone);
+        }
+
+        version.CompleteAnalysis(requiresReview);
+        logger.LogInformation("Análise reaproveitada da versão {SourceVersionId} (mesmo PDF) para a versão {VersionId}.", source.NoteVersionId, version.Id);
+        return Outcome.Completed(created.Count, 0, requiresReview);
     }
 
     // Erro do repositório (banco fora do ar) é transitório; o cancelamento do chamador segue como veio.

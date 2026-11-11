@@ -299,6 +299,16 @@ internal sealed class InMemoryStore :
             .FirstOrDefault()));
     }
 
+    Task<Analysis?> IAnalysisRepository.FindLatestForSamePdfAsync(string pdfSha256, Guid excludingNoteVersionId, CancellationToken cancellationToken)
+    {
+        return Task.FromResult(
+            (from analysis in Analyses
+             join version in Versions on analysis.NoteVersionId equals version.Id
+             where version.PdfSha256 == pdfSha256 && version.Id != excludingNoteVersionId && version.AnalysisStatus == AnalysisStatus.Completed
+             orderby analysis.GeneratedAt descending
+             select analysis).FirstOrDefault());
+    }
+
     Task<IReadOnlyList<PendingAnalysis>> INoteVersionRepository.ListPendingAnalysisAsync(int limit, CancellationToken cancellationToken)
     {
         List<PendingAnalysis> pending =

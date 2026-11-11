@@ -55,6 +55,13 @@ public static partial class CtePortalListingParser
             return DfeClassification.Match;
         }
 
-        return OtherTypeRegex().IsMatch(description) ? DfeClassification.Other : DfeClassification.Ambiguous;
+        if (OtherTypeRegex().IsMatch(description))
+        {
+            return DfeClassification.Other;
+        }
+
+        // NT conjunta sem pista de tipo (ex.: "Nota Técnica Conjunta 2025.001" do CNPJ alfanumérico, F-002): a página é do CT-e,
+        // então ela entra como CT-e; o MDF-e a descarta de propósito (não conta como listagem parcial na limpeza)
+        return isJoint ? DfeClassification.Match : DfeClassification.Ambiguous;
     }
 }

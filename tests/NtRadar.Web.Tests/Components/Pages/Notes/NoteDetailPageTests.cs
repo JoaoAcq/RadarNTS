@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using NtRadar.Application.Common;
+using NtRadar.Application.Features.Categories;
 using NtRadar.Application.Features.Analysis;
 using NtRadar.Application.Features.TechnicalNotes;
 using NtRadar.Application.Features.TechnicalNotes.Queries;
@@ -660,4 +661,29 @@ public class NoteDetailPageTests : BunitContext
         RenderPage(
             NoteDetailTestData.Detail(content: NoteDetailTestData.Content(unverified: items.Length == 0 ? [NoteDetailTestData.Unverified()] : items)),
             signed: true);
+
+    // F-002: NT conjunta com link para a mesma NT no outro portal
+    [Fact]
+    public void AlsoPublishedIn_ShowsTheOtherCategoriesWithLinks()
+    {
+        Guid relatedId = Guid.NewGuid();
+        TechnicalNoteDetailDto detail = NoteDetailTestData.Detail() with
+        {
+            AlsoPublishedIn = [new RelatedNoteDto(relatedId, "NTC 2025.001", new CategoryDto(Guid.NewGuid(), "NFE", "NF-e/NFC-e"))],
+        };
+
+        IRenderedComponent<NoteDetail> cut = RenderPage(detail, signed: true);
+
+        AngleSharp.Dom.IElement line = cut.Find(".note-detail__also-published");
+        Assert.Contains("Também publicada em", line.TextContent);
+        Assert.Equal($"notas/{relatedId}", line.QuerySelector("a")!.GetAttribute("href"));
+    }
+
+    [Fact]
+    public void AlsoPublishedIn_Empty_ShowsNothing()
+    {
+        IRenderedComponent<NoteDetail> cut = RenderPage(NoteDetailTestData.Detail(), signed: true);
+
+        Assert.Empty(cut.FindAll(".note-detail__also-published"));
+    }
 }

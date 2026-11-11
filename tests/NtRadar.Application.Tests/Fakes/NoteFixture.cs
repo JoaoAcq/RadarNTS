@@ -34,9 +34,9 @@ internal sealed class NoteFixture
         return new NoteFixture(TechnicalNote.Create(number, title ?? $"Nota {number}", noteCategory.Id), noteCategory);
     }
 
-    public NoteVersion AddVersion(string? version, DateOnly publishedOn, AnalysisStatus status = AnalysisStatus.Completed, bool requiresMilestoneReview = false)
+    public NoteVersion AddVersion(string? version, DateOnly publishedOn, AnalysisStatus status = AnalysisStatus.Completed, bool requiresMilestoneReview = false, string? pdfSha256 = null)
     {
-        NoteVersion noteVersion = NoteVersion.Create(Note.Id, version, publishedOn, new Uri($"https://example.com/{Note.Number}-{version}.pdf"), null);
+        NoteVersion noteVersion = NoteVersion.Create(Note.Id, version, publishedOn, new Uri($"https://example.com/{Note.Number}-{version}.pdf"), pdfSha256);
 
         switch (status)
         {

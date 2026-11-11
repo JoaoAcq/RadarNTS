@@ -29,6 +29,19 @@ public sealed class TechnicalNoteDetailTests
         return note;
     }
 
+    // F-002: a NT conjunta mostra em quais outros portais também foi publicada
+    [Fact]
+    public async Task Detail_CarriesTheSamePdfNotesOfOtherCategories()
+    {
+        NoteFixture note = SeedTwoVersions(out _, out _);
+        RelatedNoteDto related = new(Guid.NewGuid(), "NTC 2025.001", NoteFixture.Nfe);
+        _repository.Details[note.Note.Id] = _repository.Details[note.Note.Id] with { RelatedNotes = [related] };
+
+        TechnicalNoteDetailDto? detail = await CreateService().GetTechnicalNoteDetailAsync(note.Note.Id);
+
+        Assert.Equal([related], detail!.AlsoPublishedIn);
+    }
+
     [Fact]
     public async Task Detail_UnknownNote_ReturnsNull()
     {

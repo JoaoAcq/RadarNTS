@@ -272,6 +272,16 @@ public sealed class CtePortalListingParserTests
     }
 
     [Fact]
+    public void ParseListing_TypelessJointNote_IsCteAndNotAmbiguous()
+    {
+        var listing = CtePortalListingParser.ParseListing(
+            Page(Section("2025", Entry("Nota Técnica Conjunta 2025.001 - Publicada em 08/05/2025", "CNPJ alfanumérico"))), BaseUri, 2024);
+
+        Assert.Equal("NTC 2025.001", Assert.Single(listing.Publications).Number);
+        Assert.Equal(0, listing.AmbiguousCount);
+    }
+
+    [Fact]
     public void ParseListing_NoTypeClue_IsAmbiguousButKeptAsCte()
     {
         var listing = ParseOne("Nota Técnica 2026.009 v.1.00 - Publicada em 01/10/2026", "Atualização de regras");

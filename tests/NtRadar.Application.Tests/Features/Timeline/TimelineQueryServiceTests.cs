@@ -51,6 +51,24 @@ public sealed class TimelineQueryServiceTests
         _repository.Sources.AddRange([nfe.ToSource(), cte.ToSource(), mdfe.ToSource()]);
     }
 
+    // F-002: NT conjunta (mesmo PDF no NF-e e no CT-e) aparece uma vez com todas as categorias e em cada filtro
+    [Fact]
+    public async Task JointNote_SamePdfInTwoCategories_ShowsTheMilestoneOnce()
+    {
+        string hash = new('a', 64);
+        NoteFixture nfe = NoteFixture.Create("NTC 2025.001", NoteFixture.Nfe);
+        nfe.AddMilestone(nfe.AddVersion(null, new DateOnly(2025, 5, 8), pdfSha256: hash), Today.AddDays(5), MilestoneType.Production, "CNPJ alfanumérico");
+        NoteFixture cte = NoteFixture.Create("NTC 2025.001", NoteFixture.Cte);
+        cte.AddMilestone(cte.AddVersion(null, new DateOnly(2025, 5, 8), pdfSha256: hash), Today.AddDays(5), MilestoneType.Production, "CNPJ alfanumérico");
+        _repository.Sources.AddRange([nfe.ToSource(), cte.ToSource()]);
+
+        TimelineDto all = await CreateService().GetTimelineAsync(new TimelineQuery());
+
+        TimelineItemDto item = Assert.Single(all.Items);
+        Assert.Equal("CTE", item.Category.Code);
+        Assert.Equal(1, all.Kpis.Found);
+    }
+
     [Fact]
     public async Task Upcoming_IsTheDefault_OnlyEffectiveMilestonesFromTodayInBrazil_Ascending()
     {

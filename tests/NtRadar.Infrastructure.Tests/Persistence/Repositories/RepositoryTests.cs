@@ -327,6 +327,31 @@ public sealed class RepositoryTests : IDisposable
         Assert.Equal("{\"headline\":\"Revisada\"}", (await reading.Analyses.SingleAsync(a => a.Id == latest.Id)).Content);
     }
 
+    // F-002: análise já concluída de outra versão com o mesmo PDF (NT conjunta em outra categoria)
+    [Fact]
+    public async Task AnalysisRepository_FindLatestForSamePdfAsync_OnlyCompletedVersionsOfTheSamePdf()
+    {
+        string hash = new('a', 64);
+        Category nfe = await _context.Categories.SingleAsync(c => c.Code == "NFE");
+        Category cte = await _context.Categories.SingleAsync(c => c.Code == "CTE");
+        TechnicalNote nfeNote = TechnicalNote.Create("NTC 2025.001", "Conjunta", nfe.Id);
+        TechnicalNote cteNote = TechnicalNote.Create("NTC 2025.001", "Conjunta", cte.Id);
+        NoteVersion analyzed = NoteVersion.Create(nfeNote.Id, null, PublishedOn, PdfUrl, hash);
+        analyzed.StartAnalysis(DateTimeOffset.UnixEpoch);
+        analyzed.CompleteAnalysis(false);
+        NoteVersion pending = NoteVersion.Create(cteNote.Id, null, PublishedOn, new Uri("https://example.com/cte.pdf"), hash);
+        NoteVersion otherPdf = NoteVersion.Create(cteNote.Id, "1.00", PublishedOn, new Uri("https://example.com/outro.pdf"), new string('b', 64));
+        Analysis source = Analysis.Create(analyzed.Id, "modelo", "{}", ImpactLevel.Low, new DateTimeOffset(2026, 10, 22, 12, 0, 0, TimeSpan.Zero));
+        _context.AddRange(nfeNote, cteNote, analyzed, pending, otherPdf, source);
+        await _context.SaveChangesAsync();
+
+        AnalysisRepository repository = new(NewContext());
+
+        Assert.Equal(source.Id, (await repository.FindLatestForSamePdfAsync(hash, pending.Id))?.Id);
+        Assert.Null(await repository.FindLatestForSamePdfAsync(hash, analyzed.Id));
+        Assert.Null(await repository.FindLatestForSamePdfAsync(new string('b', 64), otherPdf.Id));
+    }
+
     // ---------- Limpeza de NTs não vigentes (T-206) ----------
 
     [Fact]

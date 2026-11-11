@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NtRadar.Application.Interfaces;
 using NtRadar.Domain.Entities;
+using NtRadar.Domain.Enums;
 
 namespace NtRadar.Infrastructure.Persistence.Repositories;
 
@@ -20,6 +21,19 @@ public sealed class AnalysisRepository(NtRadarDbContext context) : IAnalysisRepo
             .Where(analysis => analysis.NoteVersionId == noteVersionId)
             .OrderByDescending(analysis => analysis.GeneratedAt)
             .ThenByDescending(analysis => analysis.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<Analysis?> FindLatestForSamePdfAsync(string pdfSha256, Guid excludingNoteVersionId, CancellationToken cancellationToken = default)
+    {
+        return (
+                from analysis in context.Analyses.AsNoTracking()
+                join version in context.NoteVersions.AsNoTracking() on analysis.NoteVersionId equals version.Id
+                where version.PdfSha256 == pdfSha256
+                      && version.Id != excludingNoteVersionId
+                      && version.AnalysisStatus == AnalysisStatus.Completed
+                orderby analysis.GeneratedAt descending, analysis.Id descending
+                select analysis)
             .FirstOrDefaultAsync(cancellationToken);
     }
 }

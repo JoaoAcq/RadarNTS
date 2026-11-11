@@ -29,8 +29,9 @@ public sealed class MdfePortalListingParserTests
         var listing = MdfePortalListingParser.ParseListing(LoadFixture(), BaseUri, 2024);
 
         Assert.True(listing.HasListingContainer);
-        Assert.Equal(1, listing.AmbiguousCount);
-        Assert.Equal((61, 56, 0, 0), (listing.EntryCount, listing.ExcludedByTypeCount, listing.DuplicateCount, listing.SkippedCount));
+        // A "Nota Técnica Conjunta 2025.001" sem tipo fica com o CT-e: aqui é descartada de propósito, não ambígua (F-002)
+        Assert.Equal(0, listing.AmbiguousCount);
+        Assert.Equal((61, 57, 0, 0), (listing.EntryCount, listing.ExcludedByTypeCount, listing.DuplicateCount, listing.SkippedCount));
         Assert.Equal(4, listing.Publications.Count);
         Assert.All(listing.Publications, p => Assert.Equal("MDFE", p.CategoryCode));
     }
@@ -98,6 +99,15 @@ public sealed class MdfePortalListingParserTests
 
         Assert.Empty(listing.Publications);
         Assert.Equal((0, 1), (listing.ExcludedByTypeCount, listing.AmbiguousCount));
+    }
+
+    [Fact]
+    public void ParseListing_TypelessJointNote_IsExcludedNotAmbiguous()
+    {
+        var listing = MdfePortalListingParser.ParseListing(Page("2025", Entry("Nota Técnica Conjunta 2025.001 - Publicada em 08/05/2025", "CNPJ alfanumérico")), BaseUri, 2024);
+
+        Assert.Empty(listing.Publications);
+        Assert.Equal((1, 0), (listing.ExcludedByTypeCount, listing.AmbiguousCount));
     }
 
     [Fact]

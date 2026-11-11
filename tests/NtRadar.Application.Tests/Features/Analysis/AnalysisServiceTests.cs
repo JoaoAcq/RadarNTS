@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
@@ -60,6 +60,31 @@ public sealed class AnalysisServiceTests
     }
 
     // ---------- Sucesso ----------
+
+    // F-002: NT conjunta publicada em dois portais com o mesmo PDF é analisada uma vez só
+    [Fact]
+    public async Task AnalyzePendingAsync_SamePdfInAnotherCategory_ReusesTheAnalysisWithoutCallingTheAi()
+    {
+        NoteVersion nfe = SeedVersion(number: "NTC 2025.001", version: null);
+        Category cte = _store.SeedCategory("CTE", "CT-e");
+        TechnicalNote cteNote = TechnicalNote.Create("NTC 2025.001", "NT conjunta", cte.Id);
+        _store.Notes.Add(cteNote);
+        NoteVersion cteVersion = NoteVersion.Create(
+            cteNote.Id, null, new DateOnly(2026, 9, 30), new Uri("https://example.com/cte-conjunta.pdf"), nfe.PdfSha256!);
+        _store.Versions.Add(cteVersion);
+
+        AnalysisRunSummary summary = await CreateService().AnalyzePendingAsync(Options);
+
+        Assert.Single(_analyzer.Requests);
+        Assert.Equal(2, summary.Completed);
+        Assert.Equal(AnalysisStatus.Completed, cteVersion.AnalysisStatus);
+        Assert.Equal(_store.Analyses[0].Content, Assert.Single(_store.Analyses, a => a.NoteVersionId == cteVersion.Id).Content);
+
+        List<Milestone> copied = [.. _store.Milestones.Where(m => m.NoteVersionId == cteVersion.Id)];
+        Assert.Equal(2, copied.Count);
+        Assert.All(copied, milestone => Assert.NotNull(milestone.SourceExcerpt));
+        Assert.Equal(1, copied.Single(m => m.Type == MilestoneType.Homologation).SourcePage);
+    }
 
     [Fact]
     public async Task AnalyzePendingAsync_Success_StoresAnalysisAndVerifiedMilestones()

@@ -15,6 +15,23 @@ internal static class EffectiveMilestones
         return sources.SelectMany(source => MilestoneTimeline.Effective(source.Versions, source.Milestones).Select(milestone => (source, milestone)));
     }
 
+    // F-002 (NT conjunta): o mesmo marco (mesmo PDF, data, tipo e trecho) vindo de NTs de categorias diferentes aparece
+    // uma vez só nas listas que juntam categorias (Cronograma, Radar); fica o da primeira categoria em ordem de código.
+    // Marcos de versões sem hash (cadastro manual) nunca são juntados
+    public static IEnumerable<(NoteMilestoneSource Source, Milestone Milestone)> DistinctJointNotes(
+        IEnumerable<(NoteMilestoneSource Source, Milestone Milestone)> pairs)
+    {
+        HashSet<(string Hash, DateOnly Date, int Type, string? Excerpt)> seen = [];
+        foreach ((NoteMilestoneSource source, Milestone milestone) in pairs.OrderBy(pair => pair.Source.Category.Code, StringComparer.Ordinal))
+        {
+            string? hash = source.Versions.FirstOrDefault(version => version.Id == milestone.NoteVersionId)?.PdfSha256;
+            if (hash is null || seen.Add((hash, milestone.Date, (int)milestone.Type, milestone.SourceExcerpt)))
+            {
+                yield return (source, milestone);
+            }
+        }
+    }
+
     // Mesma ordem de "mais recente" do MilestoneTimeline: maior PublishedOn e, no empate, maior Version (ordinal)
     public static IOrderedEnumerable<NoteVersion> NewestFirst(IEnumerable<NoteVersion> versions)
     {

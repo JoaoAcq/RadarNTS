@@ -20,7 +20,7 @@ public sealed class TimelineQueryService(INoteReadRepository notes, TimeProvider
 
         List<TimelineItemDto> found =
         [
-            .. EffectiveMilestones.Of(sources)
+            .. EffectiveMilestones.DistinctJointNotes(EffectiveMilestones.Of(sources))
                 .Where(pair => query.Type is null || pair.Milestone.Type == query.Type)
                 .Select(pair => EffectiveMilestones.ToTimelineItem(pair.Source, pair.Milestone, today)),
         ];

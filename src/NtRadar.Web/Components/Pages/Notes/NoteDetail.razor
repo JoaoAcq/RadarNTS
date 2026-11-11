@@ -75,6 +75,19 @@ else
             </Actions>
         </PageHeader>
 
+        @if (_detail.AlsoPublishedIn.Count > 0)
+        {
+            @* F-002: NT conjunta, a mesma publicação em outros portais *@
+            <p class="note-detail__also-published">
+                Também publicada em:
+                @for (int index = 0; index < _detail.AlsoPublishedIn.Count; index++)
+                {
+                    var related = _detail.AlsoPublishedIn[index];
+                    @(index > 0 ? ", " : "")<a href="@($"notas/{related.TechnicalNoteId}")">@DisplayLabels.Category(related.Category.Code)</a>
+                }
+            </p>
+        }
+
         @if (selected.RequiresMilestoneReview)
         {
             <div class="note-detail__review-alert" role="status">

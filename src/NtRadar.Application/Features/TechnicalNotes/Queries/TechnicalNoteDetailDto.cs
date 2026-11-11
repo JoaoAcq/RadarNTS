@@ -19,4 +19,8 @@ public sealed record TechnicalNoteDetailDto(
     IReadOnlyList<MilestoneDetailDto> EffectiveMilestones,
     KeyDatesDto KeyDates,
     PersonalTrackingDto? Tracking,
-    DateOnly Today);
+    DateOnly Today)
+{
+    // F-002: a mesma NT publicada em outros portais (NT conjunta), para o "Também publicada em"
+    public IReadOnlyList<RelatedNoteDto> AlsoPublishedIn { get; init; } = [];
+}

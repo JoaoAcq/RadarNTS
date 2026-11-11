@@ -119,7 +119,10 @@ public sealed class TechnicalNoteQueryService(INoteReadRepository notes, TimePro
                 KeyDate(effectiveDtos, MilestoneType.Production),
                 KeyDate(effectiveDtos, MilestoneType.Mandatory)),
             tracking,
-            today);
+            today)
+        {
+            AlsoPublishedIn = data.RelatedNotes,
+        };
     }
 
     private async Task<IReadOnlyList<TechnicalNoteListItemDto>> ToListItemsAsync(IReadOnlyList<NoteListRow> rows, Guid? userId, CancellationToken cancellationToken)

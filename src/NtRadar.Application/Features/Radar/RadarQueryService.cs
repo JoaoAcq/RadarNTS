@@ -22,7 +22,7 @@ public sealed class RadarQueryService(INoteReadRepository notes, ITechnicalNoteQ
         IReadOnlyList<NoteMilestoneSource> sources = await notes.ListMilestoneSourcesAsync(null, null, cancellationToken);
         List<TimelineItemDto> upcoming =
         [
-            .. EffectiveMilestones.Of(sources)
+            .. EffectiveMilestones.DistinctJointNotes(EffectiveMilestones.Of(sources))
                 .Where(pair => pair.Milestone.Date >= today)
                 .Select(pair => EffectiveMilestones.ToTimelineItem(pair.Source, pair.Milestone, today))
                 .OrderBy(item => item.Date)

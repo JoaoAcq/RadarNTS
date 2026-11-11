@@ -151,7 +151,23 @@ public sealed class NoteReadRepository(NtRadarDbContext context) : INoteReadRepo
             versions,
             await context.Milestones.AsNoTracking().Where(milestone => versionIds.Contains(milestone.NoteVersionId)).ToListAsync(cancellationToken));
 
-        return new NoteDetailData(note, CategoryDto.From(category), versions, milestones);
+        // F-002: outras NTs com alguma versão de mesmo PDF (NT conjunta publicada em mais de um portal)
+        List<string> hashes = [.. versions.Where(version => version.PdfSha256 != null).Select(version => version.PdfSha256!).Distinct()];
+        List<RelatedNoteDto> related = hashes.Count == 0
+            ? []
+            : (await (
+                    from version in context.NoteVersions.AsNoTracking()
+                    join other in context.TechnicalNotes.AsNoTracking() on version.TechnicalNoteId equals other.Id
+                    join otherCategory in context.Categories.AsNoTracking() on other.CategoryId equals otherCategory.Id
+                    where version.PdfSha256 != null && hashes.Contains(version.PdfSha256) && other.Id != technicalNoteId
+                    select new { other.Id, other.Number, otherCategory })
+                .ToListAsync(cancellationToken))
+                .DistinctBy(item => item.Id)
+                .OrderBy(item => item.otherCategory.Code, StringComparer.Ordinal)
+                .Select(item => new RelatedNoteDto(item.Id, item.Number, CategoryDto.From(item.otherCategory)))
+                .ToList();
+
+        return new NoteDetailData(note, CategoryDto.From(category), versions, milestones) { RelatedNotes = related };
     }
 
     public Task<Analysis?> GetLatestAnalysisAsync(Guid noteVersionId, CancellationToken cancellationToken = default)
