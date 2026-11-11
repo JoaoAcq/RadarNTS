@@ -436,6 +436,28 @@ h1:focus {
     padding-inline: var(--page-gutter);
 }
 
+/* "Pular para o conteúdo" (MainLayout e AuthLayout): fora da tela até receber foco pelo teclado.
+   Fica no CSS global porque o CSS isolado do MainLayout não alcança o link do AuthLayout */
+.skip-link {
+    position: fixed;
+    top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
+    left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
+    z-index: 1100;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(-300%);
+    transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.skip-link:focus {
+    color: var(--color-on-primary);
+    transform: none;
+}
+
 /* 6. Blazor: validação de formulários e ErrorBoundary */
 .valid.modified:not([type=checkbox]) {
     outline: 1px solid var(--color-success);
@@ -600,4 +622,57 @@ h1:focus {
 
 .auth-switch a {
     font-weight: 600;
+}
+
+/* Validação ao vivo do cadastro (NtRadar.Web.lib.module.js): mensagem ao sair do e-mail, requisitos da senha e
+   conferência da confirmação enquanto digita. Sem JS, a lista de requisitos fica como orientação estática */
+.auth-live:empty {
+    display: none;
+}
+
+.auth-live.is-ok {
+    color: var(--color-success);
+}
+
+.password-rules {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+}
+
+.password-rules li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    transition: color var(--duration-fast) var(--ease-out);
+}
+
+/* Marcador: círculo vazio, que vira círculo cheio com visto quando o requisito é atendido */
+.password-rules li::before {
+    content: "";
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+}
+
+.password-rules li.is-met {
+    color: var(--color-success);
+}
+
+.password-rules li.is-met::before {
+    border-color: var(--color-success);
+    background: var(--color-success) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") no-repeat center / 70%;
+}
+
+@media (max-width: 359px) {
+    .password-rules {
+        grid-template-columns: 1fr;
+    }
 }

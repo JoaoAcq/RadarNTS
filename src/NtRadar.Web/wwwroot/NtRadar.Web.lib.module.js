@@ -1,7 +1,8 @@
 // Inicializador JS do Blazor (carregado automaticamente pelo blazor.web.js). Só melhorias progressivas:
 // tudo funciona sem ele (menus são <details>, tema é um formulário POST).
 //  - reinicia a animação de entrada do <main> a cada navegação aprimorada para outra página;
-//  - fecha menus abertos (<details data-menu>) ao navegar, com Esc e com clique fora.
+//  - fecha menus abertos (<details data-menu>) ao navegar, com Esc e com clique fora;
+//  - valida o cadastro enquanto a pessoa preenche (o servidor continua validando no envio).
 
 const MENU_SELECTOR = "details[data-menu][open]";
 
@@ -86,7 +87,116 @@ function trapTab(event) {
     }
 }
 
+// ---- Validação ao vivo do cadastro (Register.razor) ----
+// Eventos delegados no document: funcionam também depois de uma navegação aprimorada, que troca o formulário.
+// Os requisitos espelham as regras do Identity (8+ caracteres, maiúscula, minúscula e número).
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASSWORD_RULES = {
+    length: (value) => value.length >= 8,
+    upper: (value) => /\p{Lu}/u.test(value),
+    lower: (value) => /\p{Ll}/u.test(value),
+    digit: (value) => /[0-9]/.test(value),
+};
+
+function liveMessageFor(input) {
+    return input.closest(".auth-field")?.querySelector("[data-live-message]") ?? null;
+}
+
+function setLiveMessage(input, text, ok = false) {
+    const message = liveMessageFor(input);
+    if (!message) {
+        return;
+    }
+
+    message.textContent = text;
+    message.classList.toggle("is-ok", ok && text !== "");
+    if (text === "" || ok) {
+        input.removeAttribute("aria-invalid");
+    } else {
+        input.setAttribute("aria-invalid", "true");
+    }
+}
+
+// Ao mexer no campo, a mensagem que o servidor mandou no último envio deixa de valer
+function hideServerMessages(input) {
+    for (const message of input.closest(".auth-field")?.querySelectorAll(".validation-message:not([data-live-message])") ?? []) {
+        message.hidden = true;
+    }
+    input.classList.remove("invalid");
+}
+
+function validateEmail(input) {
+    const value = input.value.trim();
+    if (value === "") {
+        setLiveMessage(input, input.dataset.touched ? "Informe o e-mail." : "");
+    } else {
+        setLiveMessage(input, EMAIL_PATTERN.test(value) ? "" : "Informe um e-mail válido.");
+    }
+}
+
+function updatePasswordRules(input) {
+    const list = document.getElementById(input.dataset.passwordRules);
+    for (const item of list?.querySelectorAll("[data-rule]") ?? []) {
+        const met = PASSWORD_RULES[item.dataset.rule]?.(input.value) ?? false;
+        item.classList.toggle("is-met", met);
+    }
+}
+
+function checkConfirmation(confirm) {
+    const password = document.getElementById(confirm.dataset.confirmFor);
+    if (!password || confirm.value === "") {
+        setLiveMessage(confirm, "");
+    } else if (confirm.value === password.value) {
+        setLiveMessage(confirm, "As senhas conferem.", true);
+    } else if (password.value.startsWith(confirm.value)) {
+        // Ainda digitando e, até aqui, igual: sem aviso
+        setLiveMessage(confirm, "");
+    } else {
+        setLiveMessage(confirm, "As senhas não conferem.");
+    }
+}
+
+function onFormInput(event) {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) {
+        return;
+    }
+
+    if (input.matches("[data-validate-email], [data-password-rules], [data-confirm-for]")) {
+        hideServerMessages(input);
+    }
+
+    if (input.matches("[data-validate-email]")) {
+        input.dataset.touched = "true";
+        // Só revalida enquanto digita se já há erro na tela (o aviso some assim que o e-mail fica válido)
+        if (input.getAttribute("aria-invalid") === "true") {
+            validateEmail(input);
+        }
+    }
+
+    if (input.matches("[data-password-rules]")) {
+        updatePasswordRules(input);
+        const confirm = document.querySelector(`[data-confirm-for="${input.id}"]`);
+        if (confirm instanceof HTMLInputElement) {
+            checkConfirmation(confirm);
+        }
+    }
+
+    if (input.matches("[data-confirm-for]")) {
+        checkConfirmation(input);
+    }
+}
+
+function onFormFocusOut(event) {
+    if (event.target instanceof HTMLInputElement && event.target.matches("[data-validate-email]")) {
+        validateEmail(event.target);
+    }
+}
+
 export function afterWebStarted(blazor) {
+    document.addEventListener("input", onFormInput);
+    document.addEventListener("focusout", onFormFocusOut);
+
     new MutationObserver(syncFocusTrap).observe(document.body, { childList: true, subtree: true });
     document.addEventListener("keydown", trapTab);
 

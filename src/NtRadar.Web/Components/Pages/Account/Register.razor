@@ -13,7 +13,7 @@
 
 <section class="auth-card">
     <h1>Criar conta</h1>
-    <p class="auth-lead">Use seu e-mail e uma senha com pelo menos 8 caracteres, letras maiúsculas, minúsculas e números.</p>
+    <p class="auth-lead">Use seu e-mail e crie uma senha.</p>
 
     @if (_errors.Count > 0)
     {
@@ -32,20 +32,33 @@
 
         <div class="auth-field">
             <label for="register-email">E-mail</label>
-            <InputText id="register-email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" placeholder="voce@exemplo.com" />
+            <InputText id="register-email" type="email" @bind-Value="Input.Email" autocomplete="username" aria-required="true" placeholder="voce@exemplo.com"
+                       data-validate-email aria-describedby="register-email-live" />
             <ValidationMessage For="() => Input.Email" />
+            @* Preenchida pelo NtRadar.Web.lib.module.js ao sair do campo; o servidor continua validando no envio *@
+            <p id="register-email-live" class="validation-message auth-live" data-live-message aria-live="polite"></p>
         </div>
 
         <div class="auth-field">
             <label for="register-password">Senha</label>
-            <InputText id="register-password" type="password" @bind-Value="Input.Password" autocomplete="new-password" aria-required="true" />
+            <InputText id="register-password" type="password" @bind-Value="Input.Password" autocomplete="new-password" aria-required="true"
+                       data-password-rules="register-password-rules" aria-describedby="register-password-rules" />
             <ValidationMessage For="() => Input.Password" />
+            @* Requisitos do Identity (IdentityServiceCollectionExtensions); marcados ao digitar pelo lib.module.js *@
+            <ul id="register-password-rules" class="password-rules" aria-label="Requisitos da senha">
+                <li data-rule="length">Pelo menos 8 caracteres</li>
+                <li data-rule="upper">Uma letra maiúscula</li>
+                <li data-rule="lower">Uma letra minúscula</li>
+                <li data-rule="digit">Um número</li>
+            </ul>
         </div>
 
         <div class="auth-field">
             <label for="register-confirm">Confirme a senha</label>
-            <InputText id="register-confirm" type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" aria-required="true" />
+            <InputText id="register-confirm" type="password" @bind-Value="Input.ConfirmPassword" autocomplete="new-password" aria-required="true"
+                       data-confirm-for="register-password" aria-describedby="register-confirm-live" />
             <ValidationMessage For="() => Input.ConfirmPassword" />
+            <p id="register-confirm-live" class="validation-message auth-live" data-live-message aria-live="polite"></p>
         </div>
 
         <button type="submit" class="auth-submit">Criar conta</button>
@@ -99,7 +112,8 @@
         public string Email { get; set; } = "";
 
         [Required(ErrorMessage = "Informe a senha.")]
-        [StringLength(100, MinimumLength = 8, ErrorMessage = "A senha precisa ter entre 8 e 100 caracteres.")]
+        [MinLength(8, ErrorMessage = "A senha precisa ter pelo menos 8 caracteres.")]
+        [MaxLength(100, ErrorMessage = "A senha é longa demais.")]
         [DataType(DataType.Password)]
         public string Password { get; set; } = "";
 

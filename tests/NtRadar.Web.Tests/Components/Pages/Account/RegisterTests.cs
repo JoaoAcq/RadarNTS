@@ -22,6 +22,40 @@ public class RegisterTests(AuthWebApplicationFactory factory) : IClassFixture<Au
     }
 
     [Fact]
+    public async Task Get_RendersLiveValidationHooksAndPasswordRules()
+    {
+        HttpClient client = AccountFlow.CreateClient(factory);
+
+        string html = WebUtility.HtmlDecode(await client.GetStringAsync("/Account/Register"));
+
+        // Ganchos do NtRadar.Web.lib.module.js: e-mail ao sair do campo, requisitos ao digitar, confirmação ao digitar
+        Assert.Contains("data-validate-email", html);
+        Assert.Contains("data-password-rules=\"register-password-rules\"", html);
+        Assert.Contains("data-confirm-for=\"register-password\"", html);
+        Assert.Contains("id=\"register-password-rules\"", html);
+        foreach (string rule in new[] { "length", "upper", "lower", "digit" })
+        {
+            Assert.Contains($"data-rule=\"{rule}\"", html);
+        }
+        Assert.Contains("Pelo menos 8 caracteres", html);
+        Assert.DoesNotContain("100 caracteres", html);
+    }
+
+    [Fact]
+    public async Task Post_ShortPassword_ShowsMinimumOnlyWithoutMaximum()
+    {
+        HttpClient client = AccountFlow.CreateClient(factory);
+
+        HttpResponseMessage response = await AccountFlow.RegisterAsync(client, AccountFlow.NewEmail(), "Ab1", confirmPassword: "Ab1");
+        string html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("A senha precisa ter pelo menos 8 caracteres.", html);
+        Assert.DoesNotContain("entre 8 e 100", html);
+        Assert.False(AccountFlow.SetsAuthCookie(response));
+    }
+
+    [Fact]
     public async Task Post_ValidData_CreatesAccountSignsInAndRedirectsHome()
     {
         HttpClient client = AccountFlow.CreateClient(factory);

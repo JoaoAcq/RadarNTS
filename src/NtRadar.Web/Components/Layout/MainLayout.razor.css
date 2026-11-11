@@ -32,28 +32,6 @@
     }
 }
 
-/* "Pular para o conteúdo": fora da tela até receber foco pelo teclado */
-.skip-link {
-    position: fixed;
-    top: calc(var(--space-2) + env(safe-area-inset-top, 0px));
-    left: calc(var(--space-2) + env(safe-area-inset-left, 0px));
-    z-index: 1100;
-    padding: var(--space-2) var(--space-4);
-    border-radius: var(--radius-md);
-    background: var(--color-primary);
-    color: var(--color-on-primary);
-    font-weight: 600;
-    text-decoration: none;
-    transform: translateY(-300%);
-    transition: transform var(--duration-fast) var(--ease-out);
-}
-
-.skip-link:focus,
-.skip-link:hover {
-    color: var(--color-on-primary);
-    transform: none;
-}
-
 /* Entrada da página: fade + 8 px. Reiniciada a cada navegação aprimorada (wwwroot/NtRadar.Web.lib.module.js);
    desligada com prefers-reduced-motion */
 .page-enter {
