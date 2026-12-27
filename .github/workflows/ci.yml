@@ -25,9 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           # usa global.json se existir; senao 10.0.x
           global-json-file: ${{ hashFiles('global.json') != '' && 'global.json' || '' }}
@@ -95,7 +95,7 @@ jobs:
 
       - name: Upload test results (trx)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-results
           path: TestResults/**/*.trx
@@ -103,7 +103,7 @@ jobs:
 
       - name: Upload coverage (cobertura)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: TestResults/**/coverage.cobertura.xml

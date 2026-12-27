@@ -213,7 +213,7 @@ Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
 **Cobertura de linhas:** Domain 91%, Application 98% (mínimo exigido: 80%). Como medir em [docs/TESTES.md](docs/TESTES.md).
 
-**CI (GitHub Actions):** `.github/workflows/ci.yml` roda restore, build Release com `-warnaserror`, testes com cobertura e falha se Domain ou Application ficar abaixo de 80%; publica `.trx` e Cobertura como artefatos. Dependabot semanal.
+**CI (GitHub Actions):** `.github/workflows/ci.yml` roda restore, build Release com `-warnaserror`, testes com cobertura e falha se Domain ou Application ficar abaixo de 80%; publica `.trx` e Cobertura como artefatos.
 
 ## Limitações conhecidas
 - **NFS-e Nacional com datas aproximadas em alguns casos:** a coleta lê a `folder_summary_view` do Plone (gov.br). A data vem do título da NT; quando o título não traz data, usa-se a "última modificação" do arquivo. Versões escritas de formas diferentes podem virar duas publicações.
