@@ -1,4 +1,4 @@
-# .gitignore reforçado (também usado pelo OpenCode como exclusão de contexto)
+# .gitignore reforçado
 
 # Dependências
 packages/
@@ -60,5 +60,5 @@ logs/
 .DS_Store
 Thumbs.db
 
-# Configuração local do Claude Code (pessoal)
-.claude/settings.local.json
+
+

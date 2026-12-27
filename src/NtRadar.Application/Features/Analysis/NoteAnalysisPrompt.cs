@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace NtRadar.Application.Features.Analysis;
 
 // Prompt da análise, neutro em relação ao provedor: instrução de sistema (regras e formato do JSON) + mensagem do usuário
-// (identificação da NT e texto do PDF por página). O provedor só transporta este texto (CLAUDE.md: Application sem acoplamento à IA).
+// (identificação da NT e texto do PDF por página). O provedor só transporta este texto (Application sem acoplamento à IA).
 // Limite de tamanho: entram páginas inteiras, na ordem, enquanto a soma dos textos couber em maxInputCharacters; se nem a
 // primeira página com texto couber, entra o começo dela. Quando algo fica de fora, a mensagem avisa a IA (páginas incluídas
 // e total) para que ela não invente o conteúdo ausente. Os marcadores de página não contam no limite.

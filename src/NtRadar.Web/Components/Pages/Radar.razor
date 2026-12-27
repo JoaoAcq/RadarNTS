@@ -8,7 +8,7 @@
 @inject IServiceProvider Services
 @inject ILogger<Radar> Logger
 
-@* Radar (T-402): KPIs, "Próximos marcos" e "Publicações recentes" (FRONTEND-PLAN §4.1).
+@* Radar (T-402): KPIs, "Próximos marcos" e "Publicações recentes" (plano de telas §4.1).
    Renderização por streaming: o cabeçalho e os skeletons saem primeiro e o conteúdo entra quando a consulta termina.
    Uma consulta só alimenta as três seções; se ela falhar, a página mostra um aviso amigável no lugar delas
    (o cabeçalho e o layout continuam de pé) e o detalhe do erro vai só para o log. *@
@@ -118,7 +118,7 @@ else
 }
 
 @code {
-    // Cards de publicação e marcos pedidos à consulta (FRONTEND-PLAN §4.1: faixa com os 5 mais próximos)
+    // Cards de publicação e marcos pedidos à consulta (plano de telas §4.1: faixa com os 5 mais próximos)
     private const int RecentCount = 6;
     private const int UpcomingCount = 5;
 

@@ -26,7 +26,7 @@ button.chip {
                 background-color var(--duration-fast) var(--ease-out);
 }
 
-/* Área de toque ampliada: 32 px visíveis + 6 px acima e abaixo = 44 px (FRONTEND-PLAN §7) */
+/* Área de toque ampliada: 32 px visíveis + 6 px acima e abaixo = 44 px (plano de telas §7) */
 a.chip::before,
 button.chip::before {
     content: "";

@@ -6,7 +6,7 @@
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<TrackingStatusPicker> Logger
 
-@* "Meu acompanhamento" (T-501, FRONTEND-PLAN §4.3): ilha interativa com 4 cartões-rádio (ícone, rótulo e descrição curta).
+@* "Meu acompanhamento" (T-501, plano de telas §4.3): ilha interativa com 4 cartões-rádio (ícone, rótulo e descrição curta).
    Salva ao escolher, com o feedback discreto "Salvo"; em erro volta ao estado anterior e mostra a mensagem.
    O UserId é lido aqui, do estado de autenticação do circuito, e vai explícito no comando: o escopo de DI da ação
    não tem AuthenticationStateProvider inicializado, então o ICurrentUser dele não é confiável.

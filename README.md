@@ -2,8 +2,7 @@
 
 > Monitora as Notas Técnicas (NTs) publicadas nos portais fiscais, gera uma análise por IA de cada versão e monta um cronograma único de homologação, produção e obrigatoriedade, para que quem desenvolve software fiscal não perca prazos.
 
-<!-- Trocar <OWNER>/<REPO> quando houver remoto no GitHub -->
-![CI](https://github.com/<OWNER>/<REPO>/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/JoaoAcq/RadarNTS/actions/workflows/ci.yml/badge.svg)
 ![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-336791)
 
@@ -214,25 +213,23 @@ Os testes usam fakes e fixtures de HTML: não exigem banco, rede nem segredos.
 
 **Cobertura de linhas:** Domain 91%, Application 98% (mínimo exigido: 80%). Como medir em [docs/TESTES.md](docs/TESTES.md).
 
-**CI (GitHub Actions):** `.github/workflows/ci.yml` roda restore, build Release com `-warnaserror`, testes com cobertura e falha se Domain ou Application ficar abaixo de 80%; publica `.trx` e Cobertura como artefatos. Dependabot semanal. O workflow só roda de verdade quando houver remoto no GitHub.
+**CI (GitHub Actions):** `.github/workflows/ci.yml` roda restore, build Release com `-warnaserror`, testes com cobertura e falha se Domain ou Application ficar abaixo de 80%; publica `.trx` e Cobertura como artefatos. Dependabot semanal.
 
 ## Limitações conhecidas
 - **NFS-e Nacional com datas aproximadas em alguns casos:** a coleta lê a `folder_summary_view` do Plone (gov.br). A data vem do título da NT; quando o título não traz data, usa-se a "última modificação" do arquivo. Versões escritas de formas diferentes podem virar duas publicações.
 - **MDF-e** usa a página do CT-e como fonte (o portal próprio não traz datas e baixa por JavaScript); antes de 2024 não há NTs na página.
 - **Busca** ignora maiúsculas, mas não acentos, e cobre só número e título (não o texto do resumo).
 - **Imagens Docker ainda não validadas:** os Dockerfiles e o Compose foram escritos, mas o build e a subida dos containers não foram exercitados.
-- **Remoto no GitHub não configurado:** o badge de CI é um placeholder.
 - A limpeza de NTs não vigentes ainda não foi exercitada com remoção real no PostgreSQL (só simulação).
 - A IA pode errar: por isso cada data guarda o trecho de origem e pode ser corrigida; trate a análise como apoio, não como fonte oficial.
 - As fontes `Plus Jakarta Sans` e `JetBrains Mono` não vêm no repositório ([docs/FONTS.md](docs/FONTS.md)); sem elas vale a fonte do sistema.
 
 ## Roadmap
-- **F-001:** login com Google e GitHub (OAuth).
 - Busca sem distinção de acentos (`unaccent`) e no texto do resumo; ordenação por próximos prazos.
-- Validar as imagens Docker e publicar o repositório com CI ativo.
+- Validar as imagens Docker.
 
 ## Documentação
-[SPEC.md](SPEC.md) (requisitos e decisões) · [PLAN.md](PLAN.md) (fases e tasks) · [CLAUDE.md](CLAUDE.md) (contexto e padrões) · [docs/DOCKER.md](docs/DOCKER.md) · [docs/TESTES.md](docs/TESTES.md) · [docs/MANUTENCAO.md](docs/MANUTENCAO.md) · [docs/FRONTEND-PLAN.md](docs/FRONTEND-PLAN.md) · [docs/FONTS.md](docs/FONTS.md)
+[SPEC.md](SPEC.md) (requisitos e decisões) · [docs/DOCKER.md](docs/DOCKER.md) · [docs/TESTES.md](docs/TESTES.md) · [docs/MANUTENCAO.md](docs/MANUTENCAO.md) · [docs/FONTS.md](docs/FONTS.md)
 
 ## Licença
 Licença do projeto: **a definir**. Os materiais de terceiros (ícones Lucide/Feather, fontes) e suas licenças estão em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

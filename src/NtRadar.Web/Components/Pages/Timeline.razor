@@ -9,7 +9,7 @@
 @inject IServiceProvider Services
 @inject ILogger<Timeline> Logger
 
-@* Cronograma (T-405, FRONTEND-PLAN §4.4): pipeline, KPIs clicáveis, filtros e linha do tempo por mês.
+@* Cronograma (T-405, plano de telas §4.4): pipeline, KPIs clicáveis, filtros e linha do tempo por mês.
    Todo o estado fica na URL (?categoria=&tipo=&periodo=), sem JS: KPIs, etapas do pipeline e "mostrar todas" são
    links, e os filtros são um formulário GET. Sem categoria na URL, a consulta usa as categorias do Perfil (logado).
    Renderização por streaming: cabeçalho, pipeline e filtros saem primeiro; KPIs e linha do tempo entram quando a

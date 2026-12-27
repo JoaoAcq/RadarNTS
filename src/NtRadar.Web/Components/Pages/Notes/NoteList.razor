@@ -10,12 +10,12 @@
 @inject IServiceProvider Services
 @inject ILogger<NoteList> Logger
 
-@* Notas Técnicas (T-403, FRONTEND-PLAN §4.2): busca, filtros, lista e paginação. Todo o estado fica na URL
+@* Notas Técnicas (T-403, plano de telas §4.2): busca, filtros, lista e paginação. Todo o estado fica na URL
    (?q=&categoria=&impacto=&analise=&acompanhamento=&ordem=&pagina=), sem JS: o formulário é um GET, os chips dos
    filtros ativos e a paginação são links. No desktop os filtros ficam em linha e a lista vira linhas; no celular os
    filtros ficam num <details> (o "bottom sheet") e a lista vira cards (troca só por CSS, mesmos dados).
    Renderização por streaming: cabeçalho e formulário saem primeiro; a lista entra quando a consulta termina.
-   A busca cobre só número e título (o resumo e a busca sem acento são limitações conhecidas, ver PLAN.md).
+   A busca cobre só número e título (o resumo e a busca sem acento são limitações conhecidas, ver README.md).
    O serviço é resolvido dentro do try (sem banco o DbContext lança) e o erro real vai só para o log. *@
 
 <PageTitle>Notas Técnicas · RadarNTS</PageTitle>

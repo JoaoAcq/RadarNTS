@@ -5,7 +5,7 @@
 @inject TimeProvider TimeProvider
 @inject ILogger<AnnotationsPanel> Logger
 
-@* Anotações privadas (T-502, FRONTEND-PLAN §4.3), dentro do cartão "Meu acompanhamento" (é filho da ilha TrackingStatusPicker).
+@* Anotações privadas (T-502, plano de telas §4.3), dentro do cartão "Meu acompanhamento" (é filho da ilha TrackingStatusPicker).
    Compositor com contador n/10000 e a lista do usuário, da mais nova para a mais antiga, com data relativa.
    ATENÇÃO: o UserId só é seguro porque este componente é renderizado como FILHO dentro da ilha interativa (que o lê do
    estado de autenticação do circuito); nunca pode ser um componente interativo raiz, onde o parâmetro viria do cliente.

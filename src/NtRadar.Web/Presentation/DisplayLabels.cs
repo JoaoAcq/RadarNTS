@@ -2,7 +2,7 @@ using NtRadar.Domain.Enums;
 
 namespace NtRadar.Web.Presentation;
 
-// Mapeamento enum -> rótulo, ícone e tom (FRONTEND-PLAN §2.1). Fica na Web: o Domain não sabe de tela.
+// Mapeamento enum -> rótulo, ícone e tom (plano de telas §2.1). Fica na Web: o Domain não sabe de tela.
 public static class DisplayLabels
 {
     // Categorias semeadas no banco (D-09); um código desconhecido aparece como o próprio código

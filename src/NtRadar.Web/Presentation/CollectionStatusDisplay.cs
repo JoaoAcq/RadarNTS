@@ -1,6 +1,6 @@
 namespace NtRadar.Web.Presentation;
 
-// Texto, ícone e tom do indicador de coleta (FRONTEND-PLAN §3.2): verde até 12 h, âmbar depois, vermelho se falhou,
+// Texto, ícone e tom do indicador de coleta (plano de telas §3.2): verde até 12 h, âmbar depois, vermelho se falhou,
 // neutro sem registro; "coletando agora" vence o resultado anterior. A cor sempre vem acompanhada de ícone e texto.
 public sealed record CollectionStatusDisplay(CollectionHealth Health, Tone Tone, string Icon, string Text)
 {

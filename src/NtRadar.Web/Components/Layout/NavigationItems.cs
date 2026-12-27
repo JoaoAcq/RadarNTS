@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components.Routing;
 
 namespace NtRadar.Web.Components.Layout;
 
-// Os 4 destinos do produto (FRONTEND-PLAN §3.2), na ordem do menu. Href relativo à <base href="/">.
+// Os 4 destinos do produto (plano de telas §3.2), na ordem do menu. Href relativo à <base href="/">.
 public static class NavigationItems
 {
     public static IReadOnlyList<NavigationItem> All { get; } =

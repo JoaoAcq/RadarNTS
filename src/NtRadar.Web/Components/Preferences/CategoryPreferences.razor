@@ -4,7 +4,7 @@
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<CategoryPreferences> Logger
 
-@* "Categorias acompanhadas" do Perfil (T-503, FRONTEND-PLAN §4.5): ilha interativa com um interruptor por categoria
+@* "Categorias acompanhadas" do Perfil (T-503, plano de telas §4.5): ilha interativa com um interruptor por categoria
    (ícone, nome e quantidade de NTs). Salva ao alternar, enviando o conjunto inteiro, com o feedback discreto "Salvo";
    em erro volta ao estado anterior e mostra a mensagem. O UserId é lido do estado de autenticação do circuito e vai
    explícito no comando (o escopo de DI da ação não tem usuário confiável). Sem usuário logado não mostra nada. *@

@@ -1,7 +1,7 @@
 @inherits LayoutComponentBase
 @inject NavigationManager Navigation
 
-@* Casca da aplicação (FRONTEND-PLAN §3): menu lateral (desktop) ou trilho (tablet), barra superior e, no celular,
+@* Casca da aplicação (plano de telas §3): menu lateral (desktop) ou trilho (tablet), barra superior e, no celular,
    barra inferior. O <main> recebe o foco do link "Pular para o conteúdo" e a animação de entrada da página. *@
 
 <a class="skip-link" href="@CurrentLocation.Anchor(Navigation, MainId)">Pular para o conteúdo</a>
